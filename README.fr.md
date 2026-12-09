@@ -91,8 +91,9 @@ rv-certcheck analyze -i D:\evidence --anchor tl:eu@latest
 rv-certcheck analyze --case-dir E:\CASE-014 --anchor D:\roots\ca-root.pem
 rv-certcheck verify-case E:\CASE-014
 
-# Plus tard : montrer que le journal de l'exécution n'a pas été modifié (vérifie aussi la signature de la TSA de son horodatage ;
-# ajoutez --tsa-ca <racines de la TSA.pem> pour valider la chaîne du certificat de la TSA)
+# Plus tard : vérifier si le journal d'exécution a été modifié après son écriture (vérifie aussi la
+# signature de la TSA de son horodatage ; ajoutez --tsa-ca <racines de la TSA.pem> pour valider la chaîne
+# du certificat de la TSA)
 rv-certcheck verify-log rakvor-out\logs\<RUN-ID>
 ```
 
