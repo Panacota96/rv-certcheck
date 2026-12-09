@@ -292,14 +292,13 @@ contrôle de licence.
 | --- | --- |
 | Une exécution de la CLI | `--no-timestamp` |
 | Toutes les exécutions de la CLI sur ce PC / cette session | `$env:RV_NO_TIMESTAMP = "1"` (ou définissez-la comme variable d'environnement utilisateur) |
-| GUI | décochez **4. Confiance → Horodatage qualifié** avant *Lancer l'analyse* |
+| GUI | décochez **4. Confiance → Horodatage de confiance** avant *Lancer l'analyse* |
 
 Une exécution hors ligne avec l'horodatage activé se termine quand même : elle consigne `timestamp_pending` et le
 rapport de statistiques affiche un avertissement. Plus tard, sur une machine qui peut joindre la TSA, lancez
 `rv-certcheck timestamp <log folder>` (il revérifie la chaîne, puis ajoute `timestamp_obtained`). Pour utiliser une
 TSA interne ou qualifiée, passez `--tsa-url` (voir
-[admissibility.md](admissibility.md#53-eidas--regulation-eu-9102014-as-amended-by-eu-20241183), en anglais). Malgré
-son libellé dans l'interface, cet horodatage n'est qualifié au sens d'eIDAS que si l'adresse est celle d'un
+[admissibility.md](admissibility.md#53-eidas--regulation-eu-9102014-as-amended-by-eu-20241183), en anglais). Cet horodatage n'est qualifié au sens d'eIDAS que si l'adresse est celle d'un
 prestataire de services de confiance qualifié (QTSP) inscrit sur une liste de confiance de l'UE ; l'adresse par défaut
 (DigiCert) ne l'est pas. Le système d'exploitation n'impose pas la restriction réseau ; sur un poste connecté, une
 règle sortante du Pare-feu Windows pour `rv-certcheck.exe` / `rv-certcheck-gui.exe` qui n'autorise que l'hôte de la
