@@ -2,8 +2,8 @@
 
 Everything RV CertCheck does is written to `<OUT>/logs/<RUN-ID>/`: analysis runs and creation runs alike. The
 folder is designed so that a second examiner, months later, can check **what was done, to which files, with
-which anchors, dates and revocation data, by whom, with which tool and OpenSSL version**, and that the record was
-not altered. Creating certificates adds a second, permanent record in the CA folder: `issued.jsonl`
+which anchors, dates and revocation data, by whom, with which tool and OpenSSL version**, and whether the record was
+changed in a way its chain and anchors detect. Creating certificates adds a second, permanent record in the CA folder: `issued.jsonl`
 ([below](#creation-runs-and-the-ca-folders-issuedjsonl)).
 
 | File | Content |
@@ -74,7 +74,7 @@ refer to them is detectable only through the case log or a head kept elsewhere.
 
 ### Recorded outputs: the files the log vouches for
 
-The chain proves that the *digests* recorded in the log are unchanged, not that the files they describe still
+The chain detects an edited, deleted or reordered *digest* entry in the log; it does not show that the files the digests describe still
 have them. `verify-log` (and `verify-case`, for every run) therefore re-hashes every output file the log records
 and compares it with every digest recorded for it ([src/core/src/outputs.rs](../src/core/src/outputs.rs), shared
 byte-identical by every Rakvor tool):

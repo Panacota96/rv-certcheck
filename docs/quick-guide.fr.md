@@ -60,7 +60,7 @@ et les PIN ne se saisissent que dans des champs masqués et ne sont jamais écri
 | **Télécharger CRL et OCSP depuis les URL des certificats** | Décoché par défaut. Télécharge les données de révocation en ligne ; chaque URL, heure et SHA-256 de la réponse va dans le journal d'audit et dans `chain.json`. | `ui_online_revocation_changed` |
 | **Parcourir…** à côté de **Dossier de sortie** | Choisit où sont écrits `logs/` et `reports/` (par défaut `rakvor-out`). | Rien jusqu'à l'exécution : le dossier utilisé est consigné dans `environment.json` |
 | **Expert** et **Référence du dossier** (champs de texte) | Le nom de l'expert (par défaut : votre utilisateur Windows) et une référence d'affaire facultative. | Rien jusqu'à l'exécution : l'expert est écrit dans chaque entrée d'audit et chaque rapport, la référence sur les rapports |
-| **Horodatage qualifié** (case et adresse) | Coché par défaut. Demande à l'autorité RFC 3161 de cette adresse d'horodater le journal d'audit. | `ui_timestamp_changed` |
+| **Horodatage de confiance** (case et adresse) | Coché par défaut. Demande à l'autorité RFC 3161 de cette adresse d'horodater le journal d'audit. | `ui_timestamp_changed` |
 | **Parcourir…** à côté de **Certificat de signature (.p12/.pfx)** | Choisit votre certificat. Chaque rapport PDF est alors signé avec lui. Saisissez le **Mot de passe du certificat** dans le champ en dessous. Le mot de passe est gardé en mémoire seulement et n'est jamais journalisé. | `ui_signing_certificate_changed` (le chemin seulement) |
 | **Lancer l'analyse** | Lance l'exécution avec les réglages affichés. | `ui_start_clicked`, puis toute l'exécution (voir [Où vont les sorties](#où-vont-les-sorties)) |
 | **Annuler** | S'arrête après le bloc en cours et écrit des rapports partiels. | `item_cancelled`, `run_cancelled` |
@@ -80,7 +80,7 @@ et les PIN ne se saisissent que dans des champs masqués et ne sont jamais écri
 | **ID des éléments** (panneau de résultat) | Après une exécution dans un dossier de l'affaire, liste l'identifiant de chaque élément (E0001…) et son contrôle contre le registre. Lecture seule. | Rien |
 | **Avertissements** (panneau de résultat) | Liste les erreurs rencontrées pendant l'exécution. Lecture seule. | Rien ici : l'exécution journalise chaque erreur comme `item_error` |
 
-Malgré son libellé, cet horodatage n'est qualifié au sens d'eIDAS que si l'adresse est celle d'un prestataire de
+Cet horodatage n'est qualifié au sens d'eIDAS que si l'adresse est celle d'un prestataire de
 services de confiance qualifié (QTSP) inscrit sur une liste de confiance de l'UE ; l'adresse par défaut (DigiCert) ne
 l'est pas. Les certificats créés dans l'onglet Créer sont réservés à l'usage interne de Rakvor : ce ne sont ni une
 *firma digital* (Ley 527 de 1999 art. 28) ni des certificats qualifiés (eIDAS).
