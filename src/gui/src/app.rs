@@ -1222,7 +1222,7 @@ impl HashInvApp {
                         ("ca_id", format!("{} ({:?})", f.ca_id, f.kind)),
                         ("f_subject", f.subject.clone()),
                         ("f_serial", f.serial_hex.clone()),
-                        ("validity", format!("{} → {}", f.not_before, f.not_after)),
+                        ("validity", format!("{} -> {}", f.not_before, f.not_after)),
                         (
                             "key_location",
                             match &f.key {
