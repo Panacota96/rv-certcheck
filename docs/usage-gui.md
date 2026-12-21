@@ -10,6 +10,30 @@ Every tab calls the same engine as the command line: an Analyze run is `rv-certc
 Trust-lists operation is the matching `pki`, `csr`, `lab`, `tokens` or `trust-list` command, with the same audited
 run (`<out>/logs/<RUN-ID>/audit.jsonl`, `<out>/reports/<RUN-ID>/…`) and `"frontend": "gui"` in `environment.json`.
 
+## How to use (help in the app)
+
+Every tab has a **How to use** button in the top bar, next to the tab buttons. It opens a panel over the window with
+the help of the current tab: what the tab is for, the steps in order, a table of every field and button (its label
+as shown, what it means, whether it is required, and the default when it is optional, what to enter, what makes it
+invalid), what the tab writes and where, and the path of the full guide in the install folder
+(`docs\quick-guide.md`, in the interface language). The screen list at the top of the panel switches to the help of
+another tab. **Close** or Escape closes it. In the form itself, required fields end with ` *`, and hovering over a
+field shows the same meaning text. Opening, switching and closing the panel are recorded in the queue for the next audited operation
+(`ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed`). The same text, generated
+from the same data, is in [quick-guide.md](quick-guide.md) ("In-app help").
+
+```mermaid
+flowchart LR
+    B["How to use<br/>(top bar, every tab)"] --> P["Help panel<br/>current tab"]
+    P --> S["purpose / steps"]
+    P --> F["fields table<br/>label / meaning / required/default / input / invalid when"]
+    P --> O["outputs<br/>reports/ + logs/"]
+    P --> G["docs\quick-guide*.md<br/>in the install folder"]
+    D[("i18n/LANG.json<br/>section help")] --> P
+    D --> Q["quick guide tables<br/>(generated, tested)"]
+    D --> T["hover text and * on<br/>required fields"]
+```
+
 ## Analyze
 
 ![Analyze tab: the sample judged at 2026-06-01, chain view of leaf-revoked.crt](images/gui-analyze.png)

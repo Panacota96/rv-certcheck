@@ -356,3 +356,200 @@ Without `--case-dir`, each run creates `logs/<RUN-ID>/` and `reports/<RUN-ID>/` 
 CA folders, key files, CSRs and lab sets go where you name them. Trust-list snapshots go to
 `%LOCALAPPDATA%\Rakvor\rv-certcheck\trust-lists\` (`RV_CERTCHECK_DATA` overrides it). Keep the log folder with the
 reports: it is the proof of what was done.
+
+## In-app help
+
+**How to use** / **Open the guide** / **Close**
+
+<!-- help:begin (generated from i18n help data: do not edit by hand) -->
+
+### Analyze
+
+Inspect certificates, chains and related files at a selected time and for a selected use. The checks report signals under the chosen settings and do not establish the authenticity or integrity of content.
+
+1. Add files or folders, or choose an existing shared case folder.
+2. Choose your trust anchors, check time, purpose and revocation sources. With no anchors, chains cannot be trusted to a selected root.
+3. Choose evidence hashes and report settings. Review the timestamp and signing options, then start the review.
+4. Select an item and a certificate in its chain to inspect the details. Open the report or log folder from the completed run.
+
+| Field (as shown) | What it means | Required? | What to enter | Invalid when |
+| --- | --- | --- | --- | --- |
+| **Interface language** | Changes the interface and help language. | Optional (default: English) | English, Español or Français. | - |
+| **Add files…** | Adds one or more files to the evidence list. | Button | On Windows, select files in the dialog. | - |
+| **Add folder…** | Adds a folder to the evidence list. | Button | On Windows, select a folder in the dialog. | - |
+| **…or type / paste a path and press Enter** | Enter a path to add evidence. A run needs at least one path or a case folder. | Optional (default: Empty) | Type a file or folder path, then press Enter or Add path. You can also drop files or folders onto the window. | - |
+| **Add path** | Adds the typed evidence path to the list. | Button | Click after entering a file or folder path. | - |
+| **x** | Removes one path from the evidence list and leaves the original in place. | Button | Click x beside the path. | - |
+| **Include subfolders** | Includes nested folders when scanning a folder. | Optional (default: On) | Check or clear the box. | - |
+| **Case folder** | Links the run to a shared case and fixes the output location. With no explicit paths, the run uses registered evidence. | Optional (default: Empty for a standalone launch) | Type or browse to an existing case folder. RV Hub can prefill it. | - |
+| **Browse…** | Links the run to a shared case and fixes the output location. With no explicit paths, the run uses registered evidence. | Button | Choose in the Windows dialog. | - |
+| **Rakvor root (bundled)** | Adds the bundled Rakvor root as a trust anchor. | Optional (default: Off) | Check to use this root for chain validation. | - |
+| **System store** | Uses roots from the operating system trust store. | Optional (default: Off) | Check to include system trust anchors. | - |
+| **…or a root certificate file (PEM, DER, PKCS#7)** | Adds a certificate file as a source of trust anchors. | Optional (default: No files) | Enter an existing PEM, DER or PKCS#7 certificate file, then press Enter or Add path, or use Browse. | - |
+| **Add path** | Adds a certificate file as a source of trust anchors. | Button | Add the typed path. | - |
+| **Browse…** | Adds a certificate file as a source of trust anchors. | Button | Choose in the Windows dialog. | - |
+| **x** | Removes a certificate file from the selected anchor sources. | Button | Click x beside the file. | - |
+| **x** | Removes a trust-list snapshot from the selected anchor sources. | Button | Click x beside the snapshot. | - |
+| **Add a trust-list snapshot…** | Adds a stored trust-list snapshot as an anchor source. | Optional (default: No snapshots selected) | Choose a snapshot from the list once at least one is available. | - |
+| **now** | Checks chains at analysis time. | Optional (default: Now) | Select now. | - |
+| **date** | Checks chains at the time entered in the date field. | Optional (default: Now) | Select date. | - |
+| **signing time** | Uses the timestamp token's generation time for its signer chain when supplied. Ordinary certificates have no signing time here and use analysis time. | Optional (default: Now) | Select signing time. | - |
+| **2026-06-01** | Sets the reference date or time when Date is selected. | Required | Enter YYYY-MM-DD (midnight UTC) or RFC 3339, e.g. 2026-06-01T12:00:00Z. | Required in Date mode. Empty or unrecognized values are rejected. The parser also accepts now and signing-time. |
+| **Purpose** | Chooses the intended certificate use to check. | Optional (default: any) | Choose any, tls-server, tls-client, code-signing, document-signing, email or timestamping. | - |
+| **CRL files** | Adds local certificate revocation lists alongside the evidence. | Optional (default: No extra CRLs) | Enter an existing CRL path and press Enter or Add path, or use Browse. | - |
+| **Add path** | Adds local certificate revocation lists alongside the evidence. | Button | Add the typed path. | - |
+| **Browse…** | Adds local certificate revocation lists alongside the evidence. | Button | Choose in the Windows dialog. | - |
+| **x** | Removes an extra CRL from the list. | Button | Click x beside its path. | - |
+| **OCSP responses** | Adds local OCSP responses alongside the evidence. | Optional (default: No extra responses) | Enter an existing OCSP response path and press Enter or Add path, or use Browse. | - |
+| **Add path** | Adds local OCSP responses alongside the evidence. | Button | Add the typed path. | - |
+| **Browse…** | Adds local OCSP responses alongside the evidence. | Button | Choose in the Windows dialog. | - |
+| **x** | Removes an extra OCSP response from the list. | Button | Click x beside its path. | - |
+| **Fetch CRLs and OCSP from the certificates' URLs** | Allows network requests for CRLs and OCSP using certificate URLs. | Optional (default: Off) | Check the box to permit fetches. The audit log and chain.json record fetch details. | - |
+| **PKCS#12 password** | Unlocks password-protected PKCS#12 items and supported encrypted keys. | Optional (default: Empty) | Type the password in the masked field when the input needs it. | - |
+| **3. Hash algorithms (choose 1 or 2)** | Selects the algorithms used to record the evidence file digests. | Required | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | Zero or more than two algorithms are invalid. Initially SHA-256. |
+| **md5** | Include this digest for evidence files. | Optional (default: Off) | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | - |
+| **sha1** | Include this digest for evidence files. | Optional (default: Off) | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | - |
+| **sha256** | Include this digest for evidence files. | Optional (default: On) | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | - |
+| **sha512** | Include this digest for evidence files. | Optional (default: Off) | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | - |
+| **sha3-256** | Include this digest for evidence files. | Optional (default: Off) | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | - |
+| **blake3** | Include this digest for evidence files. | Optional (default: Off) | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | - |
+| **Report language** | Sets the language of the reports separately from the interface. | Optional (default: English) | Choose English, Spanish, French or all three. | - |
+| **Output folder** | Sets the parent folder for standalone logs and reports. The case folder determines the path in case mode. | Required | Enter or browse to a writable folder. Initially rakvor-out. | Without a case folder, a blank path disables Start. With a case folder, this field is locked. |
+| **Browse…** | Sets the parent folder for standalone logs and reports. The case folder determines the path in case mode. | Button | Choose in the Windows dialog. | - |
+| **Examiner** | Identifies the examiner in reports and the audit log. | Optional (default: The operating system username) | Enter a name or identifier. | - |
+| **Case ID** | Adds a case identifier to the run. | Optional (default: Empty. The case folder supplies the ID in case mode) | Enter a case reference. With a shared case folder, any supplied ID must match its case ID. | - |
+| **Custody form** | Selects the custody form used in the reports. | Optional (default: Colombia) | Choose Colombia or France. | - |
+| **Trusted timestamp** | Requests an RFC 3161 timestamp for the audit chain head. This setting can make a network request independently of online revocation. | Optional (default: On) | Clear the checkbox to skip the request. | - |
+| **TSA URL** | Sets the timestamp authority endpoint while timestamping is enabled. | Optional (default: http://timestamp.digicert.com) | Enter the TSA URL. A failed request is recorded as pending. | - |
+| **Signing certificate (.p12/.pfx)** | Supplies the PKCS#12 file used to sign generated PDFs. | Optional (default: Empty. No PDF signature requested) | Type or browse to an existing .p12 or .pfx file with a signing key. | - |
+| **Browse…** | Supplies the PKCS#12 file used to sign generated PDFs. | Button | Choose in the Windows dialog. | - |
+| **Certificate password** | Unlocks the PKCS#12 file used for PDF signing. | Optional (default: Empty) | Type the password in the masked field when the signing file requires it. | - |
+| **Start review** | Starts analysis. The button is disabled with neither an evidence path nor a case folder, or with a blank output folder in standalone mode. | Button | Click after configuring the run. The form checks your settings before running. | - |
+| **Cancel** | Requests a stop between files or during hashing, after a chunk. Partial reports can still be written. Later reporting stages do not check for cancellation. | Button | Click while analysis is running. | - |
+| **Evidence IDs** | Shows available case IDs for evidence and registry results. Comparison needs a successfully hashed file, a registry match and a shared algorithm. | Button | Click the heading to expand or collapse the list. | - |
+| **Open report** | Opens the statistics HTML page for the run. | Button | Click when a run result is available. | - |
+| **Open log folder** | Opens the run's log folder. | Button | Click when a run result is available. | - |
+| **Warnings** | Shows the warnings collected during analysis. | Button | Click the heading when warnings are present. | - |
+| **Item** | Shows the chain details available for an analyzed item. | Button | Click a filename in the results table. | - |
+| **Chain** | Shows parsed certificate fields for a node of the selected chain. | Button | Click the certificate subject in the chain view. | - |
+| **certificate.txt** | Shows the OpenSSL certificate text for the selected item when available. | Button | Click certificate.txt to expand or collapse the preview. | - |
+
+What it writes and shows:
+
+- A standalone run writes statistics and per-item reports to &lt;out&gt;/reports/&lt;RUN-ID&gt;/ and the tamper-evident audit.jsonl and supporting files to &lt;out&gt;/logs/&lt;RUN-ID&gt;/.
+- A case run places reports/ and logs/ under &lt;case&gt;/runs/rv-certcheck/&lt;RUN-ID&gt;/ and appends to case-log.jsonl.
+- The results show findings, chain checks and OpenSSL reasons with the configured anchors, time and purpose. A matching digest compares bytes to a recorded reference. It does not establish their origin or the truth of their content.
+- The audit records hashes for environment.json, hashes.csv, generated item reports (custody, technical, summary), statistics reports and, when produced, chain.json and certificate.txt in items/&lt;item&gt;/. Open statistics.&lt;lang&gt;.html for the overview.
+- Revocation and timestamp requests are independent. Set RV_NO_UPDATE_CHECK=1 before launch to skip the update check.
+- Run verify-log separately on audit.jsonl. Success means no edited, deleted or reordered entry was detected. Detecting truncation or a full rewrite needs an outside anchor. The readable copy audit.log is not verified.
+
+### Create
+
+Manage an internal certificate authority (CA), generate a certificate request or create reproducible lab material. The operation record describes what the tool did.
+
+1. For Issue, Revoke and CRL, open the relevant CA. Open or Verify can also be run on their own.
+2. Set the Runs folder. To use a hardware token, enter a PKCS#11 module and list available tokens, or supply the module and serial in the wizard.
+3. Choose a wizard, fill in the fields for that operation and click Run. Enter passwords and PINs only in the masked fields.
+4. Read the operation summary and use the links to inspect any files, report or logs.
+
+| Field (as shown) | What it means | Required? | What to enter | Invalid when |
+| --- | --- | --- | --- | --- |
+| **CA folder** | Identifies the existing CA folder to open or verify. | Required | Type or browse to its path. Issue, Revoke and CRL work with the CA already opened. | For Open or Verify, the path must be nonempty and contain a CA folder the tool can read. |
+| **Browse…** | Identifies the existing CA folder to open or verify. | Button | Choose in the Windows dialog. | - |
+| **Open (pki show)** | Opens the entered CA folder and shows its metadata and issued certificates. | Button | Click with a CA path and a Runs folder. Disabled while an operation is running. | - |
+| **Verify (pki verify)** | Checks the CA's issuance log hash chain and the recorded files it covers. The result describes these checks only. | Button | Click with a CA path and a Runs folder. Disabled while an operation is running. | - |
+| **Runs folder (audit logs and reports)** | Sets where operation logs and reports go, including imports from Trust lists. | Required | Enter or browse to a writable folder. | A blank path is rejected. Initially rakvor-out. |
+| **Browse…** | Sets where operation logs and reports go, including imports from Trust lists. | Button | Choose in the Windows dialog. | - |
+| **PKCS#11 module, e.g. C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll** | Names the library used by List tokens to enumerate hardware slots. | Required | Type the path of a PKCS#11 library, such as a .dll on Windows. | Required for List tokens. The path must identify a loadable PKCS#11 module. |
+| **List tokens** | Lists slots and token serial numbers without asking for a PIN. | Button | Click after entering the PKCS#11 module path. Disabled while an operation is running. | - |
+| **New root** | Opens the wizard for creating an internal root CA and its key. | Button | Select to display the form. | - |
+| **Import existing CA** | Opens the wizard for bringing an existing CA certificate and matching key under local management. | Button | Select to display the form. | - |
+| **Issue** | Opens the wizard for issuing a certificate from the opened CA. | Button | Open an existing CA or create one before running this wizard. | - |
+| **Revoke** | Opens the wizard for recording an issued certificate's revocation in the opened CA. | Button | Open the issuing CA before running this wizard. | - |
+| **CRL** | Opens the wizard for signing a revocation list with the opened CA. | Button | Open the issuing CA before running this wizard. | - |
+| **CSR** | Opens the wizard for generating a key and a PKCS#10 certificate signing request. | Button | Select to display the form. | - |
+| **Lab set** | Opens the wizard for generating reproducible test material. The lab keys are public and are only for tests. | Button | Select to display the form. | - |
+| **New CA folder** | Sets the destination for New root or Import existing CA. | Required | Enter a new or empty CA folder. | A blank path or a destination that already contains files is refused. |
+| **CA id** | Names the CA being created or imported. | Required | Enter an identifier, e.g. lab-issuing-2026. | Required for New root and Import existing CA. A blank value is refused. |
+| **Subject** | Sets the distinguished name for a new root, a CSR or issuance with a new key. In Issue with a CSR, the subject field may be blank. | Required | Use comma-separated ATTRIBUTE=value pairs, e.g. C=CO,O=Example,CN=Lab CA. | A subject is required for New root, CSR and Issue without a CSR. Entries must be valid distinguished-name attributes. |
+| **Key type** | Chooses the algorithm and size or curve for a new key. The examiner profile requires RSA. | Optional (default: rsa-4096 for New root, rsa-3072 for CSR. In Issue: p-384 for intermediate, p-256 for tsa and tls-server, rsa-3072 for code-signing and examiner) | Select a supported key type. The token must support it if used. | - |
+| **Validity (days)** | Sets the requested validity period for a new root or issued certificate. | Required | Enter a positive whole number of days. | Blank, zero and non-integer values are rejected. Initially 7300 for New root and 825 for Issue. |
+| **encrypted file** | Chooses between an encrypted file and a PKCS#11 token for the key. Examiner issuance always uses a file. | Optional (default: Encrypted file) | Select encrypted file. | - |
+| **token** | Chooses between an encrypted file and a PKCS#11 token for the key. Examiner issuance always uses a file. | Optional (default: Encrypted file) | Select token. | - |
+| **Key file** | Sets the destination for a new encrypted key. | Optional (default: New root: keys/&lt;CA-ID&gt;.key.p8 in the CA folder. Issue: a free name in the CA's subjects/ folder. CSR: the request path with extension key.p8) | For a new key, enter a path to a file that does not exist or leave it blank. | - |
+| **Key password** | Protects a new encrypted key file. | Required | Enter the password in the masked field. A new file key requires a nonempty password and confirmation. | For new keys a blank password is refused. |
+| **Again** | Confirms a new file-key password or the password for the examiner's PKCS#12 bundle. | Required | Re-enter the corresponding password in the masked field. | The two entries must match. |
+| **PKCS#11 module** | Locates the PKCS#11 library for this wizard's key on a token. | Required | Enter a module path or choose a listed token to copy its module and serial. | Token mode needs a loadable module and a token serial. |
+| **Token serial** | Identifies the hardware token for the key. | Required | Enter the token's serial number, or pick a listed token. | In token mode an empty serial is refused, and the token must be available to the module. |
+| **pick…** | Copies a listed token's serial and the enumeration module into the wizard. | Optional (default: No selection) | Select a serial number after listing tokens. | - |
+| **Key label** | Gives a new token key a label or records an optional label for an imported key. | Optional (default: New root uses the CA ID, Issue uses the profile and CSR uses csr-key. Import leaves it unset) | Enter a descriptive label. | - |
+| **Token PIN** | Unlocks the token for a key operation. | Required | Enter the token's PIN in the masked field. | New token keys require a nonempty PIN. |
+| **I confirm: create the ROOT key on this token (--confirm-root)** | Confirms creation of a new root key on the selected token. | Required | Check the box only for the intended root token. | A token-backed New root operation is refused without confirmation. Initially unchecked. |
+| **CA certificate** | Identifies the existing CA certificate to register in the new folder. | Required | Enter the certificate file path, e.g. issuing.crt. | The certificate must be readable, meet the CA requirements and match the supplied key. |
+| **Key file** | Locates the existing private key for CA import. | Required | the existing encrypted key (.p8 or .pfx) | Import requires a matching key file. |
+| **Key password** | Unlocks the imported CA key. Encrypted PKCS#8 needs a nonempty password. PKCS#12 accepts a blank password only if it opens the file. | Optional (default: Empty) | Enter the existing key password in the masked field. | - |
+| **Key id (CKA_ID, hex)** | Identifies the existing private key on the token during CA import. | Required | Enter its hexadecimal PKCS#11 CKA_ID. | A token import needs a nonempty hexadecimal ID that refers to the matching key. |
+| **Token PIN** | The token must accept the supplied PIN to access the existing key during import. | Optional (default: Empty) | Enter the token's PIN in the masked field. | - |
+| **Profile** | Selects the profile for issuance. The opened CA must allow it. The client-internal profile is disabled pending a CP/CPS. | Optional (default: examiner) | Choose an enabled profile. Changing the profile resets the key type. | - |
+| **SANs** | Adds subject alternative names to a CSR or a certificate issued with a new key. For tls-server issuance with a new key, at least one DNS or IP SAN is required. | Optional (default: No form-supplied SANs) | Enter dns:, ip:, email: or uri: values separated by commas or spaces, e.g. dns:host.example.org. | - |
+| **SANs** | Adds subject alternative names to a CSR or a certificate issued with a new key. For tls-server issuance with a new key, at least one DNS or IP SAN is required. | Required | Enter dns:, ip:, email: or uri: values separated by commas or spaces, e.g. dns:host.example.org. | Without a CSR, tls-server needs at least one DNS or IP name. |
+| **From a CSR** | Uses an existing request for issuance. The examiner profile always creates a new file key. | Optional (default: Off) | Check the box in a profile that offers this option to enable the CSR path field. | - |
+| **Subject** | With an existing CSR, the subject field may be left blank. | Optional (default: Empty) | Use comma-separated ATTRIBUTE=value pairs, e.g. C=CO,O=Example,CN=Lab CA. | - |
+| **request.csr** | Identifies the existing request when issuing from a CSR. | Required | Enter the path to the PKCS#10 request when the checkbox is on. | The request must be readable and pass the issuer's CSR checks. |
+| **CA key password or PIN** | Unlocks the opened CA's signing key for Issue or CRL. | Required | Enter the CA key's password or token PIN in the masked field. | Issue and CRL reject an empty secret. The password or PIN must unlock the key. |
+| **.p12 password** | Protects the PKCS#12 bundle written for the examiner profile. | Required | Enter and confirm the password in the masked fields. | The examiner profile requires a nonempty password and matching confirmation. |
+| **Certificate** | Identifies the issued certificate whose revocation will be recorded. | Required | Pick a certificate from the opened CA's list of issued, unrevoked certificates. | Select an issued serial that has not already been revoked. |
+| **Reason** | Records the reason for revocation in the CA log. | Optional (default: unspecified) | Choose a reason from the list. | - |
+| **Revoked at** | Sets the effective revocation time recorded by the CA. | Optional (default: Current time when left blank) | Enter a date (YYYY-MM-DD) or RFC 3339 timestamp, e.g. 2026-06-01T12:00:00Z. | - |
+| **Next update in (days)** | Sets the number of days until the next CRL update. | Required | Enter a positive whole number of days. | Blank, zero and non-integer values are refused. Initially 30. |
+| **CSR file to write** | Sets where the new certificate signing request is written. | Required | Enter an output file path, e.g. host.csr. | A nonempty output path is required. Choose a file that does not already exist. |
+| **Set** | Selects the collection of lab cases to generate. | Optional (default: full) | Choose full or minimal. | - |
+| **Seed** | Sets the seed for reproducible lab material. | Required | Enter a nonnegative integer. | Blank values and values outside the unsigned 64-bit range are rejected. Initially 1. |
+| **Base time** | Sets the reference time for dates in the lab set. | Optional (default: 2026-01-01T00:00:00Z, also used if left blank) | Enter an RFC 3339 timestamp. | - |
+| **Folder (empty or missing)** | Sets where the lab fixtures and expected findings are written. | Required | Enter the destination folder, e.g. lab-full-1. | A nonempty folder path is required. Choose a new or empty folder. |
+| **Run** | Checks the active wizard's inputs and starts the operation. Disabled while another operation runs. | Button | Fill in the active wizard and the Runs folder. For Issue, Revoke or CRL, open the CA first. | - |
+| **Open folder** | Opens the result folder reported by the operation, if available. | Button | Click after the operation returns a folder. | - |
+| **Open report** | Opens the operation's report.txt. | Button | Click when the operation has a report folder. | - |
+| **Open log folder** | Opens the log folder for the operation. | Button | Click when the operation has a log folder. | - |
+
+What it writes and shows:
+
+- Operations write report.json and report.txt under &lt;runs&gt;/reports/&lt;RUN-ID&gt;/ and a tamper-evident audit.jsonl under &lt;runs&gt;/logs/&lt;RUN-ID&gt;/.
+- New root and Import write CA metadata, the public CA certificate and issued.jsonl in the chosen CA folder. Issue writes certificates in its certs/ folder and records issuance in issued.jsonl. Examiner issuance writes &lt;serial&gt;.p12 beside the new key file (by default in subjects/).
+- Revoke records the revocation in issued.jsonl. CRL writes crl/&lt;number&gt;.crl and crl/latest.crl. New keys are written to the selected or default key file or created on the selected token.
+- CSR writes the request to its chosen file. Lab set creates fixtures and expected_findings.json in its chosen folder. Lab keys are public.
+- The audit records SHA-256 for environment.json and each report written. Depending on the operation, file_written records hashes when available for ca.json, CA and issued certificates, new encrypted key files, examiner PKCS#12, both CRL files, the CSR or expected_findings.json.
+- Run verify-log separately on audit.jsonl. Success means no edited, deleted or reordered entry was detected. Detecting truncation or a full rewrite needs an outside anchor. The readable copy audit.log is not verified.
+
+### Trust lists
+
+Import and inspect local trust-list snapshots. The inventory records source details and an SHA-256 digest. It does not authenticate the list publisher or establish that a service is currently trusted.
+
+1. Choose the snapshot folder and refresh it if needed.
+2. Choose EU XML or Colombian CSV, select the local file and click Import.
+3. Click the snapshot ID to view its metadata and services. Use the filter to narrow the results.
+4. Select the anchor checkbox to use the snapshot as an anchor source in Analyze.
+
+| Field (as shown) | What it means | Required? | What to enter | Invalid when |
+| --- | --- | --- | --- | --- |
+| **Snapshot folder** | Sets where trust-list snapshots are loaded and saved. | Optional (default: On Windows, %LOCALAPPDATA%/Rakvor/rv-certcheck/trust-lists. RV_CERTCHECK_DATA overrides the base folder) | Enter a folder path. Leaving the field refreshes the list. | - |
+| **Refresh** | Reloads the snapshots from the entered folder. | Button | Click after changing the path or its contents. | - |
+| **EU (LOTL / TL XML)** | Sets the import format to EU trust-list XML. | Optional (default: Selected) | Select for an EU LOTL or national TL in ETSI TS 119 612 XML format. | - |
+| **Colombia (curated CSV)** | Sets the import format to the curated Colombian CSV. | Optional (default: Unselected) | Select for a CSV in the tool's Colombian format. See the CLI guide for column names. | - |
+| **XML or CSV file** | Identifies the local trust-list source to import. | Required | Type or browse to the XML or CSV file that matches the selected format. | The file must exist and parse in the selected format. |
+| **Browse…** | Identifies the local trust-list source to import. | Button | Choose in the Windows dialog. | - |
+| **Import** | Imports a dated snapshot and records the source file's SHA-256. Import leaves the list's XAdES signature unverified. | Button | Choose the type and file and check the Runs folder on Create. Import is disabled while an operation is running. | - |
+| **Snapshot** | Loads a stored snapshot and shows its metadata and services. | Button | Click a snapshot ID. The tool checks the stored data against its recorded SHA-256. | - |
+| **anchor** | Adds or removes this snapshot as a source of trust anchors for Analyze. | Optional (default: Off until selected here or in Analyze) | Check or clear the box in the snapshot row. | - |
+| **Filter** | Narrows the services shown for the selected snapshot. | Optional (default: Empty. All services are shown) | Type part of a name, provider, type, country or status. Matching ignores case. | - |
+
+What it writes and shows:
+
+- Import writes &lt;snapshot folder&gt;/&lt;eu or co&gt;/&lt;ID&gt;.json and its .json.sha256 sidecar. The snapshot records the source file's SHA-256 and the import time.
+- The import also writes report.json, report.txt and a tamper-evident audit.jsonl under reports/&lt;RUN-ID&gt;/ and logs/&lt;RUN-ID&gt;/ in the Runs folder from Create.
+- The snapshot view shows the stored service information and signature status. Import does not verify XAdES.
+- The audit records SHA-256 for environment.json, each report written and the snapshot JSON when it can be hashed.
+- Run verify-log separately on audit.jsonl. Success means no edited, deleted or reordered entry was detected. Detecting truncation or a full rewrite needs an outside anchor. The readable copy audit.log is not verified.
+
+The evidence is never modified: Rakvor tools only read it. Every result is a signal, not a verdict: it says what was observed, not what it proves.
+<!-- help:end -->

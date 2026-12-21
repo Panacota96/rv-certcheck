@@ -577,6 +577,987 @@
     "err_ca_folder": "Indique la carpeta de la CA.",
     "err_module": "Indique el módulo PKCS#11.",
     "err_tl_file": "No existe el archivo de lista de confianza",
-    "ca_records": "Registros"
+    "ca_records": "Registros",
+    "remove_mark": "x",
+    "validation_date": "2026-06-01",
+    "tsa_url": "URL TSA",
+    "certificate_text": "certificate.txt",
+    "csr_file": "request.csr",
+    "md5": "md5",
+    "sha1": "sha1",
+    "sha256": "sha256",
+    "sha512": "sha512",
+    "sha3_256": "sha3-256",
+    "blake3": "blake3"
+  },
+  "help": {
+    "panel": {
+      "open": "Cómo usar",
+      "open_tip": "Ayuda de esta pantalla: para qué sirve, los pasos, cada campo (obligatorio u opcional) y lo que escribe.",
+      "title": "Cómo usar",
+      "close": "Cerrar",
+      "screens": "Pantalla:",
+      "purpose": "Para qué sirve esta pantalla",
+      "steps": "Pasos",
+      "fields": "Campos y botones",
+      "required_note": "Los campos marcados con * son obligatorios. Pase el ratón sobre un campo de la ventana para ver qué significa.",
+      "col_field": "Campo (como se ve)",
+      "col_meaning": "Qué significa",
+      "col_required": "¿Obligatorio?",
+      "col_input": "Qué escribir",
+      "col_validation": "No es válido si",
+      "yes": "Obligatorio",
+      "no": "Opcional",
+      "button": "Botón",
+      "default": "por defecto: %{value}",
+      "outputs": "Qué escribe y muestra",
+      "read_only": "La evidencia nunca se modifica: las herramientas Rakvor solo la leen. Cada resultado es una señal, no un veredicto: dice lo que se observó, no lo que prueba.",
+      "guide": "Guía completa (español)",
+      "guide_file": "quick-guide.es.md",
+      "guide_open": "Abrir la guía",
+      "guide_missing": "No se encuentra junto a este programa (copia portátil o compilación de desarrollo): vea docs/quick-guide.es.md en el zip de la versión o en el repositorio.",
+      "escape": "La tecla Escape también cierra este panel."
+    },
+    "analyze": {
+      "title": "Analizar",
+      "purpose": "Examina certificados, cadenas y archivos relacionados en un momento y para un uso determinados. Las comprobaciones muestran indicios según los ajustes elegidos y no establecen la autenticidad ni la integridad del contenido.",
+      "steps": [
+        "Añade archivos o carpetas, o elige una carpeta de caso compartida existente.",
+        "Elige las anclas de confianza, el momento, el propósito y las fuentes de revocación. Sin anclas no se puede establecer confianza en la cadena con respecto a una raíz elegida.",
+        "Elige los algoritmos hash y los ajustes de los informes. Revisa las opciones de sellado de tiempo y firma, e inicia la revisión.",
+        "Selecciona un elemento y un certificado de su cadena para ver los detalles. Al terminar, abre el informe o la carpeta de registros."
+      ],
+      "outputs": [
+        "Una revisión independiente escribe las estadísticas y los informes por elemento en <salida>/reports/<RUN-ID>/, y el registro audit.jsonl con evidencia de manipulación y los archivos auxiliares en <salida>/logs/<RUN-ID>/.",
+        "En una revisión de caso, reports/ y logs/ se guardan en <caso>/runs/rv-certcheck/<RUN-ID>/ y se añade una entrada a case-log.jsonl.",
+        "Los resultados muestran hallazgos, comprobaciones de cadena y motivos de OpenSSL según las anclas, el momento y el propósito configurados. Una huella coincidente compara los bytes con una referencia registrada. No establece su procedencia ni la veracidad del contenido.",
+        "La auditoría registra hashes de environment.json, hashes.csv, los informes generados por elemento (custody, technical, summary), los informes statistics y, si se generan, chain.json y certificate.txt en items/<elemento>/. Abre statistics.<lang>.html para ver el resumen.",
+        "Las solicitudes de revocación y de sellado son independientes. Define RV_NO_UPDATE_CHECK=1 antes de iniciar para evitar la consulta de actualizaciones.",
+        "Ejecuta verify-log por separado sobre audit.jsonl. El éxito indica que no se detectaron entradas editadas, eliminadas ni reordenadas. Detectar un truncamiento o una reescritura completa requiere un ancla externa. La copia legible audit.log no se verifica."
+      ],
+      "field": {
+        "ui_lang": {
+          "meaning": "Cambia el idioma de la interfaz y de la ayuda.",
+          "input": "English, Español o Français.",
+          "required": "no",
+          "default": "Inglés",
+          "validation": ""
+        },
+        "add_files": {
+          "meaning": "Añade uno o varios archivos a la lista de evidencias.",
+          "input": "En Windows, selecciona los archivos en el cuadro de diálogo.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "add_folder": {
+          "meaning": "Añade una carpeta a la lista de evidencias.",
+          "input": "En Windows, selecciona una carpeta en el cuadro de diálogo.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "evidence_path": {
+          "meaning": "Escribe una ruta para añadir evidencias. La revisión necesita al menos una ruta o una carpeta de caso.",
+          "input": "Escribe la ruta de un archivo o carpeta y pulsa Intro o Añadir ruta. También puedes arrastrar archivos o carpetas a la ventana.",
+          "required": "no",
+          "default": "Vacío",
+          "validation": ""
+        },
+        "add_path": {
+          "meaning": "Añade a la lista la ruta de evidencia indicada.",
+          "input": "Pulsa después de escribir la ruta de un archivo o carpeta.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_input": {
+          "meaning": "Retira una ruta de la lista de evidencias y deja intacto el original.",
+          "input": "Pulsa x junto a la ruta.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "subfolders": {
+          "meaning": "Incluye las subcarpetas al examinar una carpeta.",
+          "input": "Marca o desmarca la casilla.",
+          "required": "no",
+          "default": "Activada",
+          "validation": ""
+        },
+        "case_dir": {
+          "meaning": "Vincula la revisión a un caso compartido y fija la ubicación de los resultados. Si no añades rutas, se usan las evidencias registradas.",
+          "input": "Escribe o selecciona una carpeta de caso existente. RV Hub puede rellenar el campo.",
+          "required": "no",
+          "default": "Vacío al iniciar fuera de RV Hub",
+          "validation": ""
+        },
+        "browse_case_dir": {
+          "meaning": "Vincula la revisión a un caso compartido y fija la ubicación de los resultados. Si no añades rutas, se usan las evidencias registradas.",
+          "input": "Elige en el diálogo de Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "anchor_rakvor": {
+          "meaning": "Añade la raíz de Rakvor incluida con la aplicación como ancla de confianza.",
+          "input": "Marca la casilla para usar esta raíz al validar cadenas.",
+          "required": "no",
+          "default": "Desactivada",
+          "validation": ""
+        },
+        "anchor_system": {
+          "meaning": "Usa las raíces del almacén de confianza del sistema operativo.",
+          "input": "Marca la casilla para incluir las anclas del sistema.",
+          "required": "no",
+          "default": "Desactivada",
+          "validation": ""
+        },
+        "anchor_file": {
+          "meaning": "Añade un archivo de certificados como fuente de anclas de confianza.",
+          "input": "Indica un archivo PEM, DER o PKCS#7 existente y pulsa Intro o Añadir ruta, o usa el selector de archivos.",
+          "required": "no",
+          "default": "Ningún archivo",
+          "validation": ""
+        },
+        "add_anchor": {
+          "meaning": "Añade un archivo de certificados como fuente de anclas de confianza.",
+          "input": "Añade la ruta escrita.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "browse_anchor_file": {
+          "meaning": "Añade un archivo de certificados como fuente de anclas de confianza.",
+          "input": "Elige en el diálogo de Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_anchor_file": {
+          "meaning": "Retira un archivo de certificados de las fuentes de anclas seleccionadas.",
+          "input": "Pulsa x junto al archivo.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_anchor_list": {
+          "meaning": "Retira una instantánea de una lista de confianza de las fuentes de anclas seleccionadas.",
+          "input": "Pulsa x junto a la instantánea.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "anchor_tl": {
+          "meaning": "Añade una instantánea guardada de una lista de confianza como fuente de anclas.",
+          "input": "Elige una instantánea cuando haya al menos una disponible.",
+          "required": "no",
+          "default": "Ninguna instantánea seleccionada",
+          "validation": ""
+        },
+        "at_now": {
+          "meaning": "Comprueba las cadenas a la hora del análisis.",
+          "input": "Selecciona ahora.",
+          "required": "no",
+          "default": "Ahora",
+          "validation": ""
+        },
+        "at_date": {
+          "meaning": "Comprueba las cadenas en el momento indicado en el campo de fecha.",
+          "input": "Selecciona fecha.",
+          "required": "no",
+          "default": "Ahora",
+          "validation": ""
+        },
+        "at_signing": {
+          "meaning": "Usa la hora de generación del sello de tiempo para la cadena del firmante cuando se proporciona. Aquí los certificados ordinarios no tienen hora de firma y usan la hora del análisis.",
+          "input": "Selecciona hora de firma.",
+          "required": "no",
+          "default": "Ahora",
+          "validation": ""
+        },
+        "validation_date": {
+          "meaning": "Fija la fecha u hora de referencia al seleccionar Fecha.",
+          "input": "Escribe AAAA-MM-DD (medianoche UTC) o una fecha y hora RFC 3339, p. ej., 2026-06-01T12:00:00Z.",
+          "required": "yes",
+          "default": "",
+          "validation": "Obligatoria en el modo Fecha. Se rechazan los valores vacíos o irreconocibles. También se aceptan now y signing-time."
+        },
+        "purpose": {
+          "meaning": "Elige el uso previsto del certificado que se va a comprobar.",
+          "input": "Elige any, tls-server, tls-client, code-signing, document-signing, email o timestamping.",
+          "required": "no",
+          "default": "any",
+          "validation": ""
+        },
+        "crl_files": {
+          "meaning": "Añade listas locales de revocación de certificados a las fuentes aportadas como evidencia.",
+          "input": "Indica la ruta de una CRL existente y pulsa Intro o Añadir ruta, o usa el selector de archivos.",
+          "required": "no",
+          "default": "Ninguna CRL adicional",
+          "validation": ""
+        },
+        "add_crl": {
+          "meaning": "Añade listas locales de revocación de certificados a las fuentes aportadas como evidencia.",
+          "input": "Añade la ruta escrita.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "browse_crl": {
+          "meaning": "Añade listas locales de revocación de certificados a las fuentes aportadas como evidencia.",
+          "input": "Elige en el diálogo de Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_crl": {
+          "meaning": "Retira una CRL adicional de la lista.",
+          "input": "Pulsa x junto a su ruta.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "ocsp_files": {
+          "meaning": "Añade respuestas OCSP locales a las fuentes aportadas como evidencia.",
+          "input": "Indica la ruta de una respuesta OCSP existente y pulsa Intro o Añadir ruta, o usa el selector de archivos.",
+          "required": "no",
+          "default": "Ninguna respuesta adicional",
+          "validation": ""
+        },
+        "add_ocsp": {
+          "meaning": "Añade respuestas OCSP locales a las fuentes aportadas como evidencia.",
+          "input": "Añade la ruta escrita.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "browse_ocsp": {
+          "meaning": "Añade respuestas OCSP locales a las fuentes aportadas como evidencia.",
+          "input": "Elige en el diálogo de Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_ocsp": {
+          "meaning": "Retira una respuesta OCSP adicional de la lista.",
+          "input": "Pulsa x junto a su ruta.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "online_box": {
+          "meaning": "Permite solicitar CRL y respuestas OCSP por red mediante las URL de los certificados.",
+          "input": "Marca la casilla para permitir las consultas. Los detalles quedan en el registro de auditoría y en chain.json.",
+          "required": "no",
+          "default": "Desactivada",
+          "validation": ""
+        },
+        "p12_password": {
+          "meaning": "Abre elementos PKCS#12 protegidos y claves cifradas compatibles.",
+          "input": "Escribe la contraseña en el campo oculto cuando el archivo la requiera.",
+          "required": "no",
+          "default": "Vacío",
+          "validation": ""
+        },
+        "hashes": {
+          "meaning": "Selecciona los algoritmos para calcular las huellas de los archivos de evidencia.",
+          "input": "Mantén marcados uno o dos algoritmos. No se puede desmarcar el último.",
+          "required": "yes",
+          "default": "",
+          "validation": "Cero o más de dos algoritmos no son válidos. Inicialmente, SHA-256."
+        },
+        "report_lang": {
+          "meaning": "Fija el idioma de los informes con independencia del de la interfaz.",
+          "input": "Elige inglés, español, francés o los tres.",
+          "required": "no",
+          "default": "Inglés",
+          "validation": ""
+        },
+        "out_dir": {
+          "meaning": "Fija la carpeta principal de los registros e informes de una revisión independiente. En modo caso, la ruta se deriva de la carpeta de caso.",
+          "input": "Escribe o selecciona una carpeta con permiso de escritura. Valor inicial: rakvor-out.",
+          "required": "yes",
+          "default": "",
+          "validation": "Sin carpeta de caso, una ruta vacía desactiva el inicio. Con carpeta de caso, el campo queda bloqueado."
+        },
+        "browse_out_dir": {
+          "meaning": "Fija la carpeta principal de los registros e informes de una revisión independiente. En modo caso, la ruta se deriva de la carpeta de caso.",
+          "input": "Elige en el diálogo de Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "examiner": {
+          "meaning": "Identifica a la persona examinadora en los informes y el registro de auditoría.",
+          "input": "Escribe un nombre o identificador.",
+          "required": "no",
+          "default": "El nombre de usuario del sistema operativo",
+          "validation": ""
+        },
+        "case_id": {
+          "meaning": "Añade un identificador de caso a la revisión.",
+          "input": "Escribe una referencia. Si hay una carpeta de caso compartida, el identificador indicado debe coincidir con el suyo.",
+          "required": "no",
+          "default": "Vacío. En modo caso se toma el identificador de la carpeta",
+          "validation": ""
+        },
+        "jurisdiction": {
+          "meaning": "Selecciona el formulario de cadena de custodia de los informes.",
+          "input": "Elige Colombia o Francia.",
+          "required": "no",
+          "default": "Colombia",
+          "validation": ""
+        },
+        "tsa": {
+          "meaning": "Solicita un sello de tiempo RFC 3161 para la cabecera de la cadena de auditoría. Puede usar la red aunque la revocación en línea esté desactivada.",
+          "input": "Desmarca la casilla para omitir la solicitud.",
+          "required": "no",
+          "default": "Activada",
+          "validation": ""
+        },
+        "tsa_url": {
+          "meaning": "Fija la dirección de la autoridad de sellado si está activado el sellado de tiempo.",
+          "input": "Escribe la URL de la autoridad. Si falla la solicitud, queda registrada como pendiente.",
+          "required": "no",
+          "default": "http://timestamp.digicert.com",
+          "validation": ""
+        },
+        "sign_cert": {
+          "meaning": "Indica el archivo PKCS#12 para firmar los PDF generados.",
+          "input": "Escribe o selecciona un archivo .p12 o .pfx existente con una clave de firma.",
+          "required": "no",
+          "default": "Vacío. No se solicita firma de PDF",
+          "validation": ""
+        },
+        "browse_sign_cert": {
+          "meaning": "Indica el archivo PKCS#12 para firmar los PDF generados.",
+          "input": "Elige en el diálogo de Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "sign_pass": {
+          "meaning": "Abre el archivo PKCS#12 que se usa para firmar los PDF.",
+          "input": "Escribe la contraseña en el campo oculto cuando el archivo de firma la requiera.",
+          "required": "no",
+          "default": "Vacío",
+          "validation": ""
+        },
+        "start": {
+          "meaning": "Inicia la revisión. El botón queda desactivado si no hay ni ruta de evidencia ni carpeta de caso, o si la carpeta de salida está vacía en modo independiente.",
+          "input": "Pulsa después de configurar la revisión. El formulario comprueba los ajustes antes de empezar.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "cancel": {
+          "meaning": "Solicita parar entre archivos o durante el cálculo del hash, al terminar un bloque. Pueden escribirse informes parciales. Las etapas posteriores de generación de informes no comprueban la cancelación.",
+          "input": "Pulsa mientras la revisión está en curso.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "evidence_ids": {
+          "meaning": "Muestra los ID de evidencia disponibles en el caso y los resultados del registro. La comparación requiere un archivo con hash calculado, una entrada correspondiente y un algoritmo común.",
+          "input": "Pulsa el encabezado para desplegar o plegar la lista.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_report": {
+          "meaning": "Abre la página HTML de estadísticas de la revisión.",
+          "input": "Pulsa cuando haya un resultado disponible.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_logs": {
+          "meaning": "Abre la carpeta de registros de la revisión.",
+          "input": "Pulsa cuando haya un resultado disponible.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "warnings": {
+          "meaning": "Muestra las advertencias recogidas durante la revisión.",
+          "input": "Pulsa el encabezado cuando haya advertencias.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "result_row": {
+          "meaning": "Muestra los detalles de la cadena disponibles para un elemento examinado.",
+          "input": "Pulsa un nombre de archivo en la tabla de resultados.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "chain_node": {
+          "meaning": "Muestra los campos del certificado interpretados para un punto de la cadena seleccionada.",
+          "input": "Pulsa el sujeto del certificado en la vista de cadena.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "certificate_text": {
+          "meaning": "Muestra el volcado de texto del certificado que genera OpenSSL para el elemento seleccionado, cuando está disponible.",
+          "input": "Pulsa certificate.txt para desplegar o plegar la vista previa.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "md5": {
+          "meaning": "Incluye esta huella para los archivos de evidencia.",
+          "input": "Mantén marcados uno o dos algoritmos. No se puede desmarcar el último.",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": ""
+        },
+        "sha1": {
+          "meaning": "Incluye esta huella para los archivos de evidencia.",
+          "input": "Mantén marcados uno o dos algoritmos. No se puede desmarcar el último.",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": ""
+        },
+        "sha256": {
+          "meaning": "Incluye esta huella para los archivos de evidencia.",
+          "input": "Mantén marcados uno o dos algoritmos. No se puede desmarcar el último.",
+          "required": "no",
+          "default": "Activado",
+          "validation": ""
+        },
+        "sha512": {
+          "meaning": "Incluye esta huella para los archivos de evidencia.",
+          "input": "Mantén marcados uno o dos algoritmos. No se puede desmarcar el último.",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": ""
+        },
+        "sha3_256": {
+          "meaning": "Incluye esta huella para los archivos de evidencia.",
+          "input": "Mantén marcados uno o dos algoritmos. No se puede desmarcar el último.",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": ""
+        },
+        "blake3": {
+          "meaning": "Incluye esta huella para los archivos de evidencia.",
+          "input": "Mantén marcados uno o dos algoritmos. No se puede desmarcar el último.",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": ""
+        }
+      }
+    },
+    "create": {
+      "title": "Crear",
+      "purpose": "Gestiona una autoridad certificadora (CA) interna, genera una solicitud de certificado o crea material de laboratorio reproducible. El registro de cada operación describe lo que hizo la aplicación.",
+      "steps": [
+        "Para Emitir, Revocar y CRL, abre primero la CA correspondiente. Abrir y Verificar también se pueden ejecutar por separado.",
+        "Indica la carpeta de ejecuciones. Para usar un token físico, escribe el módulo PKCS#11 y lista los tokens disponibles, o indica el módulo y el número de serie en el asistente.",
+        "Elige un asistente, completa los campos de la operación y pulsa Ejecutar. Escribe las contraseñas y los PIN solo en los campos ocultos.",
+        "Lee el resumen de la operación y usa los botones para consultar los archivos, el informe o los registros disponibles."
+      ],
+      "outputs": [
+        "Las operaciones escriben report.json y report.txt en <ejecuciones>/reports/<RUN-ID>/, y un registro audit.jsonl con evidencia de manipulación en <ejecuciones>/logs/<RUN-ID>/.",
+        "Crear una raíz e importar una CA guardan sus metadatos, el certificado público de CA e issued.jsonl en la carpeta de CA elegida. Emitir guarda los certificados en certs/ y registra la emisión en issued.jsonl. La emisión para examiner escribe <serie>.p12 junto al archivo de clave nuevo (por defecto en subjects/).",
+        "Revocar registra la revocación en issued.jsonl. CRL escribe crl/<número>.crl y crl/latest.crl. Las claves nuevas se escriben en el archivo elegido o predeterminado, o se crean en el token seleccionado.",
+        "CSR escribe la solicitud en el archivo elegido. El conjunto de laboratorio escribe los archivos de prueba y expected_findings.json en la carpeta seleccionada. Las claves de laboratorio son públicas.",
+        "La auditoría registra el SHA-256 de environment.json y de cada informe escrito. Según la operación, file_written registra los hashes disponibles de ca.json, certificados de CA y emitidos, nuevos archivos de clave cifrados, PKCS#12 del examinador, ambos archivos CRL, la CSR o expected_findings.json.",
+        "Ejecuta verify-log por separado sobre audit.jsonl. El éxito indica que no se detectaron entradas editadas, eliminadas ni reordenadas. Detectar un truncamiento o una reescritura completa requiere un ancla externa. La copia legible audit.log no se verifica."
+      ],
+      "field": {
+        "ca_folder": {
+          "meaning": "Identifica la carpeta de la autoridad certificadora (CA) que quieres abrir o verificar.",
+          "input": "Escribe o selecciona su ruta. Emitir, Revocar y CRL usan la CA que ya se abrió.",
+          "required": "yes",
+          "default": "",
+          "validation": "Para abrir o verificar, indica una ruta no vacía a una carpeta de CA que la aplicación pueda leer."
+        },
+        "browse_ca_folder": {
+          "meaning": "Identifica la carpeta de la autoridad certificadora (CA) que quieres abrir o verificar.",
+          "input": "Elige en el diálogo de Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_ca": {
+          "meaning": "Abre la carpeta de CA indicada y muestra sus metadatos y los certificados emitidos.",
+          "input": "Pulsa tras indicar una carpeta de CA y otra para las ejecuciones. Se desactiva durante una operación.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "verify_ca": {
+          "meaning": "Comprueba la cadena de hashes del registro de emisión de la CA y los archivos registrados que cubre. El resultado se limita a estas comprobaciones.",
+          "input": "Pulsa tras indicar una carpeta de CA y otra para las ejecuciones. Se desactiva durante una operación.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "runs_folder": {
+          "meaning": "Fija el destino de los registros e informes de las operaciones, incluidas las importaciones de Listas de confianza.",
+          "input": "Escribe o selecciona una carpeta con permiso de escritura.",
+          "required": "yes",
+          "default": "",
+          "validation": "Se rechaza una ruta vacía. Valor inicial: rakvor-out."
+        },
+        "browse_runs_folder": {
+          "meaning": "Fija el destino de los registros e informes de las operaciones, incluidas las importaciones de Listas de confianza.",
+          "input": "Elige en el diálogo de Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "token_module": {
+          "meaning": "Identifica la biblioteca que se usa al enumerar las ranuras de tokens físicos.",
+          "input": "Escribe la ruta de una biblioteca PKCS#11, como un archivo .dll en Windows.",
+          "required": "yes",
+          "default": "",
+          "validation": "Obligatoria para listar tokens. La ruta debe apuntar a un módulo PKCS#11 que se pueda cargar."
+        },
+        "list_tokens": {
+          "meaning": "Enumera las ranuras y los números de serie de los tokens sin pedir un PIN.",
+          "input": "Pulsa tras indicar la ruta del módulo PKCS#11. Se desactiva durante una operación.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_new_root": {
+          "meaning": "Abre el asistente para crear una CA raíz interna y su clave.",
+          "input": "Selecciona para ver el formulario.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_import": {
+          "meaning": "Abre el asistente para gestionar localmente un certificado de CA existente y su clave correspondiente.",
+          "input": "Selecciona para ver el formulario.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_issue": {
+          "meaning": "Abre el asistente para emitir un certificado desde la CA abierta.",
+          "input": "Abre una CA existente o crea una antes de ejecutar el asistente.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_revoke": {
+          "meaning": "Abre el asistente para registrar la revocación de un certificado emitido por la CA abierta.",
+          "input": "Abre la CA emisora antes de ejecutar el asistente.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_crl": {
+          "meaning": "Abre el asistente para firmar una lista de revocación con la CA abierta.",
+          "input": "Abre la CA emisora antes de ejecutar el asistente.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_csr": {
+          "meaning": "Abre el asistente para generar una clave y una solicitud de firma de certificado PKCS#10.",
+          "input": "Selecciona para ver el formulario.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_lab": {
+          "meaning": "Abre el asistente para generar material de prueba reproducible. Las claves del laboratorio son públicas y se destinan solo a pruebas.",
+          "input": "Selecciona para ver el formulario.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "new_ca_folder": {
+          "meaning": "Fija el destino para Nueva raíz o Importar CA existente.",
+          "input": "Escribe la ruta de una carpeta de CA nueva o vacía.",
+          "required": "yes",
+          "default": "",
+          "validation": "Se rechaza una ruta vacía o un destino que ya contiene archivos."
+        },
+        "ca_id": {
+          "meaning": "Identifica la CA que se va a crear o importar.",
+          "input": "Escribe un identificador, p. ej., lab-issuing-2026.",
+          "required": "yes",
+          "default": "",
+          "validation": "Obligatorio al crear una raíz o importar una CA existente. Se rechaza un valor vacío."
+        },
+        "subject": {
+          "meaning": "Fija el nombre distinguido de una raíz nueva, una CSR o un certificado emitido con clave nueva. Al emitir desde una CSR, el campo puede quedar vacío.",
+          "input": "Separa por comas los pares ATRIBUTO=valor, p. ej., C=CO,O=Example,CN=Lab CA.",
+          "required": "yes",
+          "default": "",
+          "validation": "Obligatorio al crear una raíz, crear una CSR o emitir sin CSR. Los atributos del nombre distinguido deben ser válidos."
+        },
+        "key_type": {
+          "meaning": "Elige el algoritmo y el tamaño o curva de una clave nueva. El perfil examiner requiere RSA.",
+          "input": "Elige un tipo compatible. Si usas un token, debe admitirlo.",
+          "required": "no",
+          "default": "rsa-4096 para una nueva raíz y rsa-3072 para CSR. En Emitir: p-384 para intermediate, p-256 para tsa y tls-server, rsa-3072 para code-signing y examiner",
+          "validation": ""
+        },
+        "validity_days": {
+          "meaning": "Fija el período de validez solicitado para una raíz nueva o un certificado emitido.",
+          "input": "Escribe un número entero positivo de días.",
+          "required": "yes",
+          "default": "",
+          "validation": "Se rechazan los valores vacíos, cero y los que no sean enteros. Valores iniciales: 7300 para una raíz nueva y 825 al emitir."
+        },
+        "key_file_mode": {
+          "meaning": "Permite elegir entre un archivo cifrado y un token PKCS#11 para la clave. El perfil examiner siempre usa un archivo.",
+          "input": "Selecciona archivo cifrado.",
+          "required": "no",
+          "default": "Archivo cifrado",
+          "validation": ""
+        },
+        "key_token_mode": {
+          "meaning": "Permite elegir entre un archivo cifrado y un token PKCS#11 para la clave. El perfil examiner siempre usa un archivo.",
+          "input": "Selecciona token.",
+          "required": "no",
+          "default": "Archivo cifrado",
+          "validation": ""
+        },
+        "existing_key": {
+          "meaning": "Localiza la clave privada existente para importar la CA.",
+          "input": "la clave cifrada existente (.p8 o .pfx)",
+          "required": "yes",
+          "default": "",
+          "validation": "La importación requiere un archivo de clave correspondiente."
+        },
+        "key_file": {
+          "meaning": "Fija el destino de una nueva clave cifrada.",
+          "input": "Para una clave nueva, indica un archivo que aún no exista o deja el campo vacío.",
+          "required": "no",
+          "default": "Raíz nueva: keys/<ID-CA>.key.p8 en la carpeta de CA. Emitir: un nombre disponible en subjects/ de la CA. CSR: la ruta de la solicitud con extensión key.p8",
+          "validation": ""
+        },
+        "key_password": {
+          "meaning": "Protege un nuevo archivo de clave cifrado.",
+          "input": "Escribe la contraseña en el campo oculto. Una clave nueva requiere una contraseña no vacía y su confirmación.",
+          "required": "yes",
+          "default": "",
+          "validation": "Se rechaza una contraseña vacía para claves nuevas."
+        },
+        "password_again": {
+          "meaning": "Confirma la contraseña de una clave nueva guardada en archivo o del paquete PKCS#12 del perfil examiner.",
+          "input": "Vuelve a escribir la contraseña correspondiente en el campo oculto.",
+          "required": "yes",
+          "default": "",
+          "validation": "Las dos entradas deben coincidir."
+        },
+        "module": {
+          "meaning": "Indica dónde está la biblioteca PKCS#11 para la clave en token de este asistente.",
+          "input": "Escribe la ruta del módulo o elige un token de la lista para copiar su módulo y número de serie.",
+          "required": "yes",
+          "default": "",
+          "validation": "El modo token requiere un módulo que pueda cargarse y un número de serie."
+        },
+        "token_serial": {
+          "meaning": "Identifica el token físico para la clave.",
+          "input": "Escribe el número de serie del token o selecciónalo en la lista.",
+          "required": "yes",
+          "default": "",
+          "validation": "En modo token se rechaza un número de serie vacío y el módulo debe poder acceder al token."
+        },
+        "pick_token": {
+          "meaning": "Copia al asistente el número de serie de un token listado y el módulo con el que se enumeró.",
+          "input": "Selecciona un número de serie después de listar los tokens.",
+          "required": "no",
+          "default": "Sin selección",
+          "validation": ""
+        },
+        "key_label": {
+          "meaning": "Da un nombre a una clave nueva en token o registra un nombre opcional para una clave importada.",
+          "input": "Escribe una etiqueta descriptiva.",
+          "required": "no",
+          "default": "La raíz nueva usa el ID de la CA, Emitir usa el perfil y CSR usa csr-key. La importación lo deja vacío",
+          "validation": ""
+        },
+        "pin": {
+          "meaning": "Desbloquea el token para operar con una clave.",
+          "input": "Escribe el PIN del token en el campo oculto.",
+          "required": "yes",
+          "default": "",
+          "validation": "Una clave nueva en token requiere un PIN no vacío."
+        },
+        "confirm_root": {
+          "meaning": "Confirma la creación de una clave raíz nueva en el token seleccionado.",
+          "input": "Marca la casilla solo si es el token destinado a la raíz.",
+          "required": "yes",
+          "default": "",
+          "validation": "Si falta la confirmación, se rechaza la creación de la raíz en token. Casilla inicialmente desmarcada."
+        },
+        "ca_cert_file": {
+          "meaning": "Identifica el certificado de CA existente que se registrará en la nueva carpeta.",
+          "input": "Escribe la ruta del certificado, p. ej., issuing.crt.",
+          "required": "yes",
+          "default": "",
+          "validation": "El certificado debe poder leerse, cumplir los requisitos de CA y corresponder a la clave indicada."
+        },
+        "key_id": {
+          "meaning": "Identifica la clave privada existente en el token al importar una CA.",
+          "input": "Escribe su CKA_ID de PKCS#11 en hexadecimal.",
+          "required": "yes",
+          "default": "",
+          "validation": "Para importar desde un token, indica un ID hexadecimal no vacío que identifique la clave correspondiente."
+        },
+        "profile": {
+          "meaning": "Elige el perfil de emisión. La CA abierta debe permitirlo. El perfil client-internal está desactivado hasta que exista una CP/CPS.",
+          "input": "Elige un perfil habilitado. Al cambiarlo se restablece el tipo de clave.",
+          "required": "no",
+          "default": "examiner",
+          "validation": ""
+        },
+        "sans": {
+          "meaning": "Añade nombres alternativos del sujeto a una CSR o a un certificado emitido con clave nueva. Al emitir con el perfil tls-server y una clave nueva, hace falta al menos un SAN de tipo DNS o IP.",
+          "input": "Escribe valores con prefijo dns:, ip:, email: o uri:, separados por comas o espacios, p. ej., dns:host.example.org.",
+          "required": "no",
+          "default": "Ningún SAN indicado en el formulario",
+          "validation": ""
+        },
+        "from_csr": {
+          "meaning": "Usa una solicitud existente para emitir un certificado. El perfil examiner siempre crea una clave nueva en archivo.",
+          "input": "Marca la casilla en un perfil que ofrezca esta opción para habilitar el campo de ruta de la CSR.",
+          "required": "no",
+          "default": "Desactivada",
+          "validation": ""
+        },
+        "csr_file": {
+          "meaning": "Identifica la solicitud existente al emitir desde una CSR.",
+          "input": "Escribe la ruta de la solicitud PKCS#10 cuando la casilla esté marcada.",
+          "required": "yes",
+          "default": "",
+          "validation": "La solicitud debe poder leerse y superar las comprobaciones de la CA emisora."
+        },
+        "ca_secret": {
+          "meaning": "Desbloquea la clave de firma de la CA abierta para emitir certificados o generar una CRL.",
+          "input": "Escribe la contraseña de la clave de la CA o el PIN del token en el campo oculto.",
+          "required": "yes",
+          "default": "",
+          "validation": "Emitir y CRL rechazan un secreto vacío. La contraseña o el PIN deben desbloquear la clave."
+        },
+        "p12_new_password": {
+          "meaning": "Protege el paquete PKCS#12 que se genera para el perfil examiner.",
+          "input": "Escribe y confirma la contraseña en los campos ocultos.",
+          "required": "yes",
+          "default": "",
+          "validation": "El perfil examiner requiere una contraseña no vacía y una confirmación idéntica."
+        },
+        "serial": {
+          "meaning": "Identifica el certificado emitido cuya revocación se va a registrar.",
+          "input": "Elige un certificado emitido y aún no revocado en la lista de la CA abierta.",
+          "required": "yes",
+          "default": "",
+          "validation": "Selecciona un número de serie emitido que aún no se haya revocado."
+        },
+        "reason": {
+          "meaning": "Registra el motivo de la revocación en el registro de la CA.",
+          "input": "Elige un motivo de la lista.",
+          "required": "no",
+          "default": "unspecified",
+          "validation": ""
+        },
+        "revoked_at": {
+          "meaning": "Fija la fecha y hora efectiva de revocación que registra la CA.",
+          "input": "Escribe una fecha (AAAA-MM-DD) o una fecha y hora RFC 3339, p. ej., 2026-06-01T12:00:00Z.",
+          "required": "no",
+          "default": "La hora actual si se deja vacío",
+          "validation": ""
+        },
+        "next_update_days": {
+          "meaning": "Fija el número de días hasta la próxima actualización de la CRL.",
+          "input": "Escribe un número entero positivo de días.",
+          "required": "yes",
+          "default": "",
+          "validation": "Se rechazan los valores vacíos, cero y los que no sean enteros. Valor inicial: 30."
+        },
+        "csr_out": {
+          "meaning": "Fija dónde se escribirá la nueva solicitud de firma de certificado.",
+          "input": "Escribe una ruta de salida, p. ej., host.csr.",
+          "required": "yes",
+          "default": "",
+          "validation": "Indica una ruta de salida no vacía a un archivo que aún no exista."
+        },
+        "lab_set": {
+          "meaning": "Selecciona el conjunto de casos de laboratorio que se generará.",
+          "input": "Elige full o minimal.",
+          "required": "no",
+          "default": "full",
+          "validation": ""
+        },
+        "seed": {
+          "meaning": "Fija la semilla para reproducir el material de laboratorio.",
+          "input": "Escribe un número entero no negativo.",
+          "required": "yes",
+          "default": "",
+          "validation": "Se rechazan los valores vacíos y los que estén fuera del rango de enteros sin signo de 64 bits. Valor inicial: 1."
+        },
+        "base_time": {
+          "meaning": "Fija el momento de referencia para las fechas del conjunto de laboratorio.",
+          "input": "Escribe una fecha y hora en formato RFC 3339.",
+          "required": "no",
+          "default": "2026-01-01T00:00:00Z, también si se deja vacío",
+          "validation": ""
+        },
+        "lab_out": {
+          "meaning": "Fija dónde se escribirán los archivos de laboratorio y los hallazgos esperados.",
+          "input": "Escribe la carpeta de destino, p. ej., lab-full-1.",
+          "required": "yes",
+          "default": "",
+          "validation": "Indica una ruta no vacía a una carpeta nueva o vacía."
+        },
+        "run_wizard": {
+          "meaning": "Comprueba los datos del asistente activo e inicia la operación. Se desactiva mientras hay otra operación en curso.",
+          "input": "Completa el asistente y la carpeta de ejecuciones. Para Emitir, Revocar o CRL, abre primero la CA.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_folder": {
+          "meaning": "Abre la carpeta de resultados indicada por la operación, si está disponible.",
+          "input": "Pulsa cuando la operación devuelva una carpeta.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_report": {
+          "meaning": "Abre el archivo report.txt de la operación.",
+          "input": "Pulsa cuando la operación tenga una carpeta de informes.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_logs": {
+          "meaning": "Abre la carpeta de registros de la operación.",
+          "input": "Pulsa cuando la operación tenga una carpeta de registros.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "tls_sans": {
+          "meaning": "Añade nombres alternativos del sujeto a una CSR o a un certificado emitido con clave nueva. Al emitir con el perfil tls-server y una clave nueva, hace falta al menos un SAN de tipo DNS o IP.",
+          "input": "Escribe valores con prefijo dns:, ip:, email: o uri:, separados por comas o espacios, p. ej., dns:host.example.org.",
+          "required": "yes",
+          "default": "",
+          "validation": "Sin CSR, tls-server requiere al menos un nombre DNS o una IP."
+        },
+        "csr_subject": {
+          "meaning": "Con una CSR existente, el campo del sujeto puede quedar vacío.",
+          "input": "Separa por comas los pares ATRIBUTO=valor, p. ej., C=CO,O=Example,CN=Lab CA.",
+          "required": "no",
+          "validation": "",
+          "default": "Vacío"
+        },
+        "import_key_password": {
+          "meaning": "Desbloquea la clave de CA importada. PKCS#8 cifrado exige una contraseña no vacía. PKCS#12 admite una contraseña vacía solo si abre el archivo.",
+          "input": "Introduce la contraseña de la clave existente en el campo oculto.",
+          "required": "no",
+          "default": "Vacío",
+          "validation": ""
+        },
+        "import_pin": {
+          "meaning": "El token debe aceptar el PIN indicado para acceder a la clave existente durante la importación.",
+          "input": "Escribe el PIN del token en el campo oculto.",
+          "required": "no",
+          "default": "Vacío",
+          "validation": ""
+        }
+      }
+    },
+    "trust_lists": {
+      "title": "Listas de confianza",
+      "purpose": "Importa y consulta instantáneas locales de listas de confianza. El inventario registra datos de origen y una huella SHA-256. No autentica a quien publica la lista ni establece que un servicio sea de confianza en la actualidad.",
+      "steps": [
+        "Elige la carpeta de instantáneas y actualiza la lista si hace falta.",
+        "Elige XML de la UE o CSV colombiano, selecciona el archivo local y pulsa Importar.",
+        "Pulsa el ID de la instantánea para ver sus metadatos y servicios. Usa el filtro para reducir los resultados.",
+        "Marca la casilla de ancla para usar la instantánea como fuente de anclas en Analizar."
+      ],
+      "outputs": [
+        "La importación escribe <carpeta de instantáneas>/<eu o co>/<ID>.json y su archivo auxiliar .json.sha256. La instantánea registra el SHA-256 del archivo de origen y la fecha y hora de importación.",
+        "La importación también escribe report.json, report.txt y un registro audit.jsonl con evidencia de manipulación en reports/<RUN-ID>/ y logs/<RUN-ID>/ de la carpeta de ejecuciones de Crear.",
+        "La vista muestra la información de los servicios guardados y el estado de la firma. La importación no verifica XAdES.",
+        "La auditoría registra el SHA-256 de environment.json, de cada informe escrito y del JSON de la instantánea si se puede calcular su hash.",
+        "Ejecuta verify-log por separado sobre audit.jsonl. El éxito indica que no se detectaron entradas editadas, eliminadas ni reordenadas. Detectar un truncamiento o una reescritura completa requiere un ancla externa. La copia legible audit.log no se verifica."
+      ],
+      "field": {
+        "tl_store": {
+          "meaning": "Fija la ubicación donde se cargan y guardan las instantáneas de las listas de confianza.",
+          "input": "Indica la ruta de una carpeta. La lista se actualiza al salir del campo.",
+          "required": "no",
+          "default": "En Windows, %LOCALAPPDATA%/Rakvor/rv-certcheck/trust-lists. RV_CERTCHECK_DATA permite cambiar la carpeta base",
+          "validation": ""
+        },
+        "refresh": {
+          "meaning": "Vuelve a cargar las instantáneas de la carpeta indicada.",
+          "input": "Pulsa después de cambiar la ruta o el contenido de la carpeta.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "tl_eu": {
+          "meaning": "Fija el formato de importación en XML de listas de confianza de la UE.",
+          "input": "Selecciona esta opción para una LOTL de la UE o una TL nacional en XML ETSI TS 119 612.",
+          "required": "no",
+          "default": "Seleccionada",
+          "validation": ""
+        },
+        "tl_co": {
+          "meaning": "Fija el formato de importación en el CSV colombiano preparado para la aplicación.",
+          "input": "Selecciona esta opción para un CSV en el formato colombiano de la aplicación. La guía de la línea de comandos indica las columnas.",
+          "required": "no",
+          "default": "Sin seleccionar",
+          "validation": ""
+        },
+        "import_file": {
+          "meaning": "Identifica la lista de confianza local que se va a importar.",
+          "input": "Escribe o selecciona la ruta al archivo XML o CSV del formato elegido.",
+          "required": "yes",
+          "default": "",
+          "validation": "El archivo debe existir y poder interpretarse en el formato seleccionado."
+        },
+        "browse_import_file": {
+          "meaning": "Identifica la lista de confianza local que se va a importar.",
+          "input": "Elige en el diálogo de Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "tl_import_button": {
+          "meaning": "Importa una instantánea fechada y registra el SHA-256 del archivo de origen. La firma XAdES de la lista queda sin verificar.",
+          "input": "Elige el tipo y el archivo, y comprueba la carpeta de ejecuciones en Crear. La importación se desactiva durante una operación.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "snapshot": {
+          "meaning": "Carga una instantánea guardada y muestra sus metadatos y servicios.",
+          "input": "Pulsa el ID de una instantánea. La aplicación contrasta los datos guardados con su SHA-256 registrado.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "tl_use_anchor": {
+          "meaning": "Añade o retira esta instantánea como fuente de anclas de confianza para Analizar.",
+          "input": "Marca o desmarca la casilla de la fila de la instantánea.",
+          "required": "no",
+          "default": "Desactivada hasta que se seleccione aquí o en Analizar",
+          "validation": ""
+        },
+        "filter": {
+          "meaning": "Reduce la lista de servicios que se muestran en la instantánea seleccionada.",
+          "input": "Escribe parte de un nombre, proveedor, tipo, país o estado. No se distingue entre mayúsculas y minúsculas.",
+          "required": "no",
+          "default": "Vacío. Se muestran todos los servicios",
+          "validation": ""
+        }
+      }
+    }
   }
 }
