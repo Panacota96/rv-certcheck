@@ -1036,6 +1036,12 @@ impl GuiState {
     pub fn create_finish(&mut self, r: create::OpResult) {
         let snapshots = matches!(r.outcome.command.as_str(), "trust-list import");
         self.create.finish(r);
+        if std::mem::take(&mut self.create.listing_discarded) {
+            let notice = self.catalog().ui("tokens_discarded");
+            if let Some(o) = &mut self.create.last {
+                o.summary.insert(0, notice);
+            }
+        }
         if snapshots {
             self.trust.refresh();
         }
@@ -1674,6 +1680,37 @@ mod tests {
         let op = s.create_prepare();
         run(&mut s, op);
         assert_eq!(s.create.ca.as_ref().unwrap().dir, base.join("issuing"));
+
+        // Another folder typed but not opened: nothing is signed or revoked with the CA opened before.
+        for w in [Wizard::Issue, Wizard::Revoke, Wizard::Crl] {
+            s.create_set_wizard(Some(w));
+            typed(&mut s.create.issue.ca_secret, int_pw);
+            typed(&mut s.create.crl.ca_secret, int_pw);
+            s.create.ca_entry = base.join("root").display().to_string();
+            assert_eq!(
+                s.create_prepare().unwrap_err(),
+                s.catalog().ui("err_open_ca_first"),
+                "{w:?}"
+            );
+            assert!(s.create.issue.ca_secret.is_empty() && s.create.crl.ca_secret.is_empty());
+            s.create.ca_entry = base.join("issuing").display().to_string();
+            s.create.sync_ca_secrets(); // as drawing a frame does
+        }
+        // The key location changed on disk since the CA was opened: it must be opened again.
+        let ca_json = base.join("issuing/ca.json");
+        let saved = std::fs::read(&ca_json).unwrap();
+        let text = String::from_utf8(saved.clone()).unwrap();
+        let moved = text.replace("issuing.key.p8", "elsewhere.key.p8");
+        assert_ne!(moved, text);
+        for changed in [moved, "not JSON".into()] {
+            std::fs::write(&ca_json, changed).unwrap();
+            s.create_set_wizard(Some(Wizard::Crl));
+            typed(&mut s.create.crl.ca_secret, int_pw);
+            let refused = s.create_prepare().err();
+            std::fs::write(&ca_json, &saved).unwrap();
+            assert_eq!(refused, Some(s.catalog().ui("err_open_ca_first")));
+            assert!(s.create.crl.ca_secret.is_empty());
+        }
 
         // 4. An examiner certificate with its .p12.
         s.create_set_wizard(Some(Wizard::Issue));

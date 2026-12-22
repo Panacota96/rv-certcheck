@@ -1481,6 +1481,7 @@ impl HashInvApp {
                 self.state.create.ca_entry = d.display().to_string();
             }
         });
+        self.state.create.sync_ca_secrets();
         ui.horizontal(|ui| {
             if self
                 .help
@@ -1638,7 +1639,7 @@ impl HashInvApp {
                 self.spawn_op(&ctx, op, false);
             }
         });
-        for tk in &self.state.create.tokens {
+        for tk in self.state.create.current_tokens() {
             ui.label(
                 egui::RichText::new(format!(
                     "slot {} · {} · {}",
@@ -1691,7 +1692,7 @@ impl HashInvApp {
         let serials: Vec<String> = self
             .state
             .create
-            .tokens
+            .current_tokens()
             .iter()
             .filter(|x| x.token_present)
             .filter_map(|x| x.serial.clone())
@@ -1785,10 +1786,16 @@ impl HashInvApp {
                                 "pick_token",
                             );
                         } else {
-                            ui.weak(t("list_tokens_first"));
+                            self.help.field_tip(
+                                ui.weak(t("list_tokens_first")),
+                                "create",
+                                "pick_token",
+                            );
                         }
                     });
                     ui.end_row();
+                    // After the module and serial fields, before the PIN field is drawn.
+                    f.sync_pin();
                     ui.label(self.help.field_label("create", "key_label"));
                     self.help.field_tip(
                         entry(ui, &mut f.key_label, &t("key_label_hint"), 200.0),
@@ -2727,6 +2734,35 @@ mod launch_tests {
             .iter()
             .map(|(a, _)| a.as_str())
             .collect()
+    }
+
+    #[test]
+    fn drawing_the_form_wipes_secrets_typed_for_another_key() {
+        let ctx = egui::Context::default();
+        let draw = |app: &mut HashInvApp| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
+            out.textures_delta.clear();
+        };
+        let mut app = HashInvApp::from_state(GuiState {
+            tab: Tab::Create,
+            ..Default::default()
+        });
+        app.state.create_set_wizard(Some(Wizard::NewRoot));
+        app.state
+            .create_set_key_mode(Wizard::NewRoot, KeyMode::Token);
+        app.state.create.root.key.module = "a.dll".into();
+        app.state.create.ca_entry = "A".into();
+        draw(&mut app);
+        app.state.create.root.key.pin.buffer().push_str("0000");
+        app.state.create.crl.ca_secret.buffer().push_str("0000");
+        draw(&mut app);
+        assert!(!app.state.create.root.key.pin.is_empty());
+        assert!(!app.state.create.crl.ca_secret.is_empty());
+        app.state.create.root.key.module = "b.dll".into();
+        app.state.create.ca_entry = "B".into();
+        draw(&mut app);
+        assert!(app.state.create.root.key.pin.is_empty());
+        assert!(app.state.create.crl.ca_secret.is_empty());
     }
 
     #[test]
