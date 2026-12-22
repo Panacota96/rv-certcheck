@@ -82,7 +82,7 @@ YubiKey, `C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll`) et appuyez
 n'est nécessaire) ; les numéros de série des jetons apparaissent alors dans chaque choix de clé *jeton*.
 Le choix d’un jeton renseigne son numéro de série et le chemin du module qui l’a détecté. Modifier le chemin
 de recherche efface la liste et conserve les données de l’assistant. Pour changer de module, relancez la recherche
-et choisissez un jeton dans la nouvelle liste.
+et choisissez un jeton dans la nouvelle liste. Changer le chemin du module ou le numéro dans un formulaire de clé efface son PIN, et changer le dossier d'AC efface le mot de passe ou le PIN de sa clé.
 
 **À droite : les assistants.** Choisissez-en un, remplissez-le et appuyez sur **Exécuter**. L'opération s'exécute en
 arrière-plan ; le résultat montre le résumé, chaque fichier écrit avec son SHA-256, **Ouvrir le dossier**, **Ouvrir le

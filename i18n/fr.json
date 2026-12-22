@@ -486,6 +486,7 @@
     "token_serial": "Numéro du jeton",
     "pick_token": "choisir…",
     "list_tokens_first": "(Listez les jetons à gauche)",
+    "tokens_discarded": "Le chemin du module a changé pendant la liste des jetons. Listez à nouveau les jetons.",
     "key_label": "Libellé de la clé",
     "key_label_hint": "par défaut : id de l'AC ou profil",
     "key_id": "Id. de clé (CKA_ID, hex)",
@@ -1255,7 +1256,7 @@
         },
         "module": {
           "meaning": "Désigne la bibliothèque PKCS#11 de la clé sur jeton utilisée par cet assistant.",
-          "input": "Saisissez un chemin ou choisissez un jeton pour copier son numéro de série et le chemin du module qui l'a détecté.",
+          "input": "Saisissez un chemin ou choisissez un jeton pour copier son numéro de série et le chemin du module qui l'a détecté. Changer le module efface le numéro choisi et le PIN.",
           "required": "yes",
           "default": "",
           "validation": "Le mode jeton exige un module qui peut être chargé et un numéro de série."
@@ -1283,7 +1284,7 @@
         },
         "pin": {
           "meaning": "Déverrouille le jeton pour une opération sur une clé.",
-          "input": "Saisissez le code PIN du jeton dans le champ masqué.",
+          "input": "Saisissez le code PIN du jeton dans le champ masqué. Changer le module ou le numéro l'efface.",
           "required": "yes",
           "default": "",
           "validation": "Une nouvelle clé sur jeton exige un code PIN non vide."
@@ -1339,7 +1340,7 @@
         },
         "ca_secret": {
           "meaning": "Déverrouille la clé de signature de l'AC ouverte pour émettre un certificat ou produire une CRL.",
-          "input": "Saisissez le mot de passe de la clé d'AC ou le code PIN du jeton dans le champ masqué.",
+          "input": "Saisissez le mot de passe de la clé d'AC ou le code PIN du jeton dans le champ masqué. Changer le dossier d'AC l'efface.",
           "required": "yes",
           "default": "",
           "validation": "Émettre et CRL refusent un champ vide. La politique du jeton régit l’accès. Une session authentifiée peut éviter la vérification du PIN. Ne tentez pas de le deviner."
@@ -1465,7 +1466,7 @@
         },
         "import_pin": {
           "meaning": "Un champ vide envoie un PIN vide. La politique du jeton détermine si ce PIN est accepté.",
-          "input": "Saisissez le code PIN du jeton dans le champ masqué.",
+          "input": "Saisissez le code PIN du jeton dans le champ masqué. Changer le module ou le numéro l'efface.",
           "required": "no",
           "default": "Vide",
           "validation": "Une session déjà authentifiée peut éviter la vérification du PIN. Ne tentez pas de le deviner."

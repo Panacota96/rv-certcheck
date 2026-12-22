@@ -194,11 +194,7 @@ fn drawn_inputs_match_the_registry_across_tabs_and_wizards() {
         s.create_set_wizard(Some(w));
         s.create.issue.profile = IssueProfile::TlsServer;
         s.create_set_key_mode(w, KeyMode::Token);
-        s.create.tokens.push(TokenInfo {
-            token_present: true,
-            serial: Some("123".into()),
-            ..Default::default()
-        });
+        list_token(&mut s, tmp.path());
         collect(s);
     }
     let mut csr = GuiState {
@@ -232,6 +228,57 @@ fn drawn_inputs_match_the_registry_across_tabs_and_wizards() {
         expected.symmetric_difference(&drawn).collect::<Vec<_>>(),
         Vec::<&(String, String)>::new()
     );
+}
+
+/// Lists one token the way the app does: a started listing, then its result.
+fn list_token(s: &mut GuiState, out: &Path) {
+    s.create.out_dir = out.display().to_string();
+    s.create.token_module = "a.dll".into();
+    s.create_list_tokens().unwrap();
+    let mut r = create::OpResult::default();
+    r.outcome.command = "tokens list".into();
+    r.outcome.ok = true;
+    r.tokens = Some(vec![TokenInfo {
+        token_present: true,
+        label: Some("test token".into()),
+        serial: Some("123".into()),
+        ..Default::default()
+    }]);
+    s.create_finish(r);
+}
+
+#[test]
+fn token_rows_and_picker_follow_the_listing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let has = |out: &egui::FullOutput, text: &str| {
+        fn find(shape: &egui::Shape, text: &str) -> bool {
+            match shape {
+                egui::Shape::Text(t) => t.galley.text().contains(text),
+                egui::Shape::Vec(v) => v.iter().any(|s| find(s, text)),
+                _ => false,
+            }
+        }
+        out.shapes.iter().any(|s| find(&s.shape, text))
+    };
+    for (path, listed) in [("a.dll", true), ("b.dll", false)] {
+        let mut s = GuiState {
+            tab: Tab::Create,
+            ..Default::default()
+        };
+        s.create_set_wizard(Some(Wizard::NewRoot));
+        s.create_set_key_mode(Wizard::NewRoot, KeyMode::Token);
+        list_token(&mut s, tmp.path());
+        s.create.token_module = path.into();
+        let hint = CATALOG(&s.ui_lang)["ui"]["list_tokens_first"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let ctx = egui::Context::default();
+        let mut a = HashInvApp::from_state(s);
+        let out = frame(&mut a, &ctx, vec![]);
+        assert_eq!(has(&out, "test token (123)"), listed, "token row, {path}");
+        assert_eq!(has(&out, &hint), !listed, "picker or hint, {path}");
+    }
 }
 
 #[test]

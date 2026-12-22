@@ -81,7 +81,7 @@ operación. **Tokens físicos**: escriba el módulo PKCS#11 (para una YubiKey,
 seriales de los tokens aparecen entonces en cada opción de clave *token*.
 Al elegir un token se rellenan su número de serie y la ruta del módulo que lo enumeró. Cambiar la ruta de la
 consulta borra la lista y conserva los datos del asistente. Para cambiar de módulo, vuelva a listar los tokens
-y elija uno de la nueva lista.
+y elija uno de la nueva lista. Cambiar la ruta del módulo o el serial en un formulario de clave borra su PIN, y cambiar la carpeta de la CA borra la contraseña o el PIN de su clave.
 
 **Derecha: los asistentes.** Elija uno, complételo y pulse **Ejecutar**. La operación se ejecuta en segundo plano; el
 resultado muestra el resumen, cada archivo escrito con su SHA-256, **Abrir carpeta**, **Abrir informe** y **Abrir

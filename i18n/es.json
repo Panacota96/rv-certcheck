@@ -486,6 +486,7 @@
     "token_serial": "Serial del token",
     "pick_token": "elegir…",
     "list_tokens_first": "(Liste los tokens a la izquierda)",
+    "tokens_discarded": "La ruta del módulo cambió mientras se listaban los tokens. Liste los tokens de nuevo.",
     "key_label": "Etiqueta de la clave",
     "key_label_hint": "por defecto: id de la CA o perfil",
     "key_id": "Id. de clave (CKA_ID, hex)",
@@ -1255,7 +1256,7 @@
         },
         "module": {
           "meaning": "Indica dónde está la biblioteca PKCS#11 para la clave en token de este asistente.",
-          "input": "Escribe una ruta o elige un token para copiar su número de serie y la ruta del módulo que lo enumeró.",
+          "input": "Escribe una ruta o elige un token para copiar su número de serie y la ruta del módulo que lo enumeró. Cambiar el módulo borra el serial elegido y el PIN.",
           "required": "yes",
           "default": "",
           "validation": "El modo token requiere un módulo que pueda cargarse y un número de serie."
@@ -1283,7 +1284,7 @@
         },
         "pin": {
           "meaning": "Desbloquea el token para operar con una clave.",
-          "input": "Escribe el PIN del token en el campo oculto.",
+          "input": "Escribe el PIN del token en el campo oculto. Cambiar el módulo o el serial lo borra.",
           "required": "yes",
           "default": "",
           "validation": "Una clave nueva en token requiere un PIN no vacío."
@@ -1339,7 +1340,7 @@
         },
         "ca_secret": {
           "meaning": "Desbloquea la clave de firma de la CA abierta para emitir certificados o generar una CRL.",
-          "input": "Escribe la contraseña de la clave de la CA o el PIN del token en el campo oculto.",
+          "input": "Escribe la contraseña de la clave de la CA o el PIN del token en el campo oculto. Cambiar la carpeta de la CA lo borra.",
           "required": "yes",
           "default": "",
           "validation": "Emitir y CRL rechazan el campo vacío. La política del token regula el acceso. Una sesión autenticada puede omitir la comprobación del PIN. No intentes adivinarlo."
@@ -1465,7 +1466,7 @@
         },
         "import_pin": {
           "meaning": "Si dejas el campo en blanco, se envía un PIN vacío. La política del token determina si se acepta.",
-          "input": "Escribe el PIN del token en el campo oculto.",
+          "input": "Escribe el PIN del token en el campo oculto. Cambiar el módulo o el serial lo borra.",
           "required": "no",
           "default": "Vacío",
           "validation": "Una sesión ya autenticada puede omitir la comprobación del PIN. No intentes adivinarlo."
