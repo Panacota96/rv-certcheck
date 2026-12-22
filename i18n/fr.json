@@ -352,6 +352,7 @@
     "sign_pass": "Mot de passe du certificat",
     "start": "Lancer l'analyse",
     "cancel": "Annuler",
+    "drop_ignored_running": "Dépôt ignoré : une analyse est en cours.",
     "cancelling": "Annulation : fin du fichier en cours, puis écriture des rapports partiels…",
     "files": "fichiers",
     "elapsed": "Temps écoulé",
@@ -619,6 +620,7 @@
       "guide": "Guide complet (français)",
       "guide_file": "quick-guide.fr.md",
       "guide_open": "Ouvrir le guide",
+      "guide_launch_failed": "Impossible de lancer le lecteur du guide.",
       "guide_missing": "Introuvable à côté de ce programme (copie portable ou version de développement) : voir docs/quick-guide.fr.md dans le zip de la version ou le dépôt.",
       "escape": "La touche Échap ferme aussi ce panneau."
     },

@@ -352,6 +352,7 @@
     "sign_pass": "Certificate password",
     "start": "Start review",
     "cancel": "Cancel",
+    "drop_ignored_running": "Drop ignored because a review is in progress.",
     "cancelling": "Cancelling: finishing the current file, then writing partial reports…",
     "files": "files",
     "elapsed": "Elapsed",
@@ -619,6 +620,7 @@
       "guide": "Full guide (English)",
       "guide_file": "quick-guide.md",
       "guide_open": "Open the guide",
+      "guide_launch_failed": "Could not launch the guide viewer.",
       "guide_missing": "Not found next to this program (portable copy or developer build): see docs/quick-guide.md in the release zip or the repository.",
       "escape": "Escape also closes this panel."
     },
