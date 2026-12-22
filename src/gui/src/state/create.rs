@@ -518,6 +518,8 @@ pub struct CreateState {
     /// PKCS#11 module for `tokens list` (shared by every token key form).
     pub token_module: String,
     pub tokens: Vec<TokenInfo>,
+    // The GUI runs one operation at a time. Bind both pending and displayed slots.
+    pub(super) listing_module: Option<String>,
     /// The last operation's outcome.
     pub last: Option<CreationOutcome>,
     /// Folder that holds the last operation's files (Open folder).
@@ -1099,6 +1101,14 @@ impl CreateState {
         Ok(self.op(log, actor, OpKind::Verify(ca), "pki verify", params))
     }
 
+    pub fn current_tokens(&mut self) -> &[TokenInfo] {
+        if self.listing_module.as_deref() != Some(clean(&self.token_module).as_str()) {
+            self.listing_module = None;
+            self.tokens.clear();
+        }
+        &self.tokens
+    }
+
     /// `tokens list` with the module in `token_module` (no login, no PIN).
     pub fn list_tokens(
         &mut self,
@@ -1106,11 +1116,14 @@ impl CreateState {
         actor: &str,
         c: &Catalog,
     ) -> Result<PreparedOp, String> {
+        self.tokens.clear();
+        self.listing_module = None;
         let m = clean(&self.token_module);
         if m.is_empty() {
             return Err(c.ui("err_module"));
         }
         self.check_out(c)?;
+        self.listing_module = Some(m.clone());
         let params =
             json!({"pkcs11_module": m, "token_serial": Value::Null, "pin_from_env": Value::Null});
         Ok(self.op(
@@ -1167,8 +1180,8 @@ impl CreateState {
         if form.mode != m {
             form.wipe();
             form.mode = m;
-            if form.module.trim().is_empty() {
-                form.module = self.token_module.clone();
+            if form.module.trim().is_empty() && form.token_serial.trim().is_empty() {
+                form.module = clean(&self.token_module);
             }
             log.note(
                 "ui_key_mode_changed",
@@ -1186,7 +1199,16 @@ impl CreateState {
 
     /// Picks a token from `tokens list` for the key form of `w`.
     pub fn use_token(&mut self, log: &mut UiLog, w: Wizard, serial: &str) {
-        let module = self.token_module.clone();
+        if !self
+            .current_tokens()
+            .iter()
+            .any(|t| t.token_present && t.serial.as_deref() == Some(serial))
+        {
+            return;
+        }
+        let Some(module) = self.listing_module.clone() else {
+            return;
+        };
         let form = match w {
             Wizard::NewRoot => &mut self.root.key,
             Wizard::Import => &mut self.import.key,
@@ -1497,6 +1519,7 @@ impl CreateState {
         }
         if let Some(t) = r.tokens {
             self.tokens = t;
+            self.current_tokens();
         }
         if let Some((cert, key)) = r.next_import {
             self.import.cert_file = cert.display().to_string();

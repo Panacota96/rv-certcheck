@@ -1114,14 +1114,14 @@
           "validation": ""
         },
         "token_module": {
-          "meaning": "Sets the PKCS#11 module path for listing and picking tokens. Changing the path keeps the old list.",
+          "meaning": "Sets the PKCS#11 module path for listing and picking tokens. Changing the path clears the list and leaves filled wizards unchanged.",
           "input": "Type the path of a PKCS#11 library, such as a .dll on Windows. After changing the module path, list tokens again before entering a PIN.",
           "required": "yes",
           "default": "",
           "validation": "Required for List tokens. The path must identify a loadable PKCS#11 module."
         },
         "list_tokens": {
-          "meaning": "Lists slots and token serial numbers without asking for a PIN. Changing the module path leaves this list unchanged.",
+          "meaning": "Lists slots and token serial numbers without asking for a PIN. Starting a new listing clears the previous results, even if the new listing fails.",
           "input": "Click after entering the PKCS#11 module path. Disabled while an operation is running. After changing the module path, list tokens again before entering a PIN.",
           "required": "button",
           "default": "",
@@ -1255,7 +1255,7 @@
         },
         "module": {
           "meaning": "Locates the PKCS#11 library for this wizard's key on a token.",
-          "input": "Enter a path or pick a token to copy its serial and the current module path. List tokens again after changing the path.",
+          "input": "Enter a path or pick a token to copy its serial and the path of the module that listed it.",
           "required": "yes",
           "default": "",
           "validation": "Token mode needs a loadable module and a token serial."
@@ -1268,7 +1268,7 @@
           "validation": "In token mode an empty serial is refused, and the token must be available to the module."
         },
         "pick_token": {
-          "meaning": "Copies the listed serial and the current module path into the wizard. The list may still show tokens from the previous module.",
+          "meaning": "Copies the serial and the path of the module that listed the token into the wizard.",
           "input": "Select a serial number after listing tokens. After changing the module path, list tokens again before entering a PIN.",
           "required": "no",
           "default": "No selection",

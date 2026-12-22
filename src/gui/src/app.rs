@@ -1638,7 +1638,7 @@ impl HashInvApp {
                 self.spawn_op(&ctx, op, false);
             }
         });
-        for tk in &self.state.create.tokens {
+        for tk in self.state.create.current_tokens() {
             ui.label(
                 egui::RichText::new(format!(
                     "slot {} · {} · {}",
@@ -1691,7 +1691,7 @@ impl HashInvApp {
         let serials: Vec<String> = self
             .state
             .create
-            .tokens
+            .current_tokens()
             .iter()
             .filter(|x| x.token_present)
             .filter_map(|x| x.serial.clone())
@@ -1785,7 +1785,11 @@ impl HashInvApp {
                                 "pick_token",
                             );
                         } else {
-                            ui.weak(t("list_tokens_first"));
+                            self.help.field_tip(
+                                ui.weak(t("list_tokens_first")),
+                                "create",
+                                "pick_token",
+                            );
                         }
                     });
                     ui.end_row();

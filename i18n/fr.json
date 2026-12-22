@@ -1114,14 +1114,14 @@
           "validation": ""
         },
         "token_module": {
-          "meaning": "Définit le chemin du module PKCS#11 pour lister et choisir les jetons. La liste précédente reste visible si vous changez le chemin.",
+          "meaning": "Définit le chemin du module PKCS#11 pour lister et choisir les jetons. Changer le chemin efface la liste et conserve les données de l'assistant.",
           "input": "Saisissez le chemin d'une bibliothèque PKCS#11, par exemple un fichier .dll sous Windows. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
           "required": "yes",
           "default": "",
           "validation": "Obligatoire pour lister les jetons. Le chemin doit désigner un module PKCS#11 qui peut être chargé."
         },
         "list_tokens": {
-          "meaning": "Liste les emplacements et les numéros de série des jetons sans demander de code PIN. Changer le chemin du module ne met pas à jour la liste.",
+          "meaning": "Liste les emplacements et les numéros de série des jetons sans demander de code PIN. Une nouvelle recherche efface la liste précédente, même si la recherche échoue.",
           "input": "Cliquez après avoir saisi le chemin du module PKCS#11. Le bouton est désactivé pendant une opération. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
           "required": "button",
           "default": "",
@@ -1255,7 +1255,7 @@
         },
         "module": {
           "meaning": "Désigne la bibliothèque PKCS#11 de la clé sur jeton utilisée par cet assistant.",
-          "input": "Saisissez un chemin ou choisissez un jeton pour copier son numéro de série et le chemin actuel du module. Listez à nouveau les jetons si vous changez le chemin.",
+          "input": "Saisissez un chemin ou choisissez un jeton pour copier son numéro de série et le chemin du module qui l'a détecté.",
           "required": "yes",
           "default": "",
           "validation": "Le mode jeton exige un module qui peut être chargé et un numéro de série."
@@ -1268,7 +1268,7 @@
           "validation": "En mode jeton, un numéro vide est refusé et le jeton doit être accessible au module."
         },
         "pick_token": {
-          "meaning": "Copie dans l'assistant le numéro de série choisi et le chemin actuel du module. La liste peut encore afficher les jetons du module précédent.",
+          "meaning": "Copie dans l'assistant le numéro de série et le chemin du module qui a détecté le jeton.",
           "input": "Sélectionnez un numéro de série après avoir listé les jetons. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
           "required": "no",
           "default": "Aucune sélection",

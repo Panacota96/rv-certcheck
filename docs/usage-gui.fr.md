@@ -80,6 +80,9 @@ d'`issued.jsonl` et chaque fichier consigné, et affiche le résultat. Le **Doss
 le journal d'audit et le rapport de chaque opération. **Jetons matériels** : saisissez le module PKCS#11 (pour une
 YubiKey, `C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll`) et appuyez sur **Lister les jetons** (aucun PIN
 n'est nécessaire) ; les numéros de série des jetons apparaissent alors dans chaque choix de clé *jeton*.
+Le choix d’un jeton renseigne son numéro de série et le chemin du module qui l’a détecté. Modifier le chemin
+de recherche efface la liste et conserve les données de l’assistant. Pour changer de module, relancez la recherche
+et choisissez un jeton dans la nouvelle liste.
 
 **À droite : les assistants.** Choisissez-en un, remplissez-le et appuyez sur **Exécuter**. L'opération s'exécute en
 arrière-plan ; le résultat montre le résumé, chaque fichier écrit avec son SHA-256, **Ouvrir le dossier**, **Ouvrir le

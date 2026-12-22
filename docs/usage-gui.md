@@ -74,6 +74,8 @@ hash chain of `issued.jsonl` and every recorded file and shows the result. The *
 operation's audit log and report go. **Hardware tokens**: type the PKCS#11 module (for a YubiKey,
 `C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll`) and press **List tokens** (no PIN needed); the token
 serials then appear in every *token* key choice.
+Picking a token fills in its serial and the module that listed it. Changing the listing path clears the list
+and leaves the wizard unchanged. To switch modules, list tokens again and pick one from the new list.
 
 **Right: the wizards.** Choose one, fill it in and press **Run**. The operation runs in the background; the result
 shows the summary, every file written with its SHA-256, **Open folder**, **Open report** and **Open log folder**.
