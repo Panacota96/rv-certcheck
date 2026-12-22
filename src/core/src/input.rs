@@ -40,6 +40,52 @@ pub fn collect(
     list_file: Option<&Path>,
     recursive: bool,
 ) -> Result<Vec<Item>, String> {
+    collect_with_skips(inputs, list_file, recursive, |_, _| Ok(()))
+}
+
+// Windows reports both junctions and ordinary symlinks as symlinks.
+// Only the mount-point reparse tag identifies a junction.
+fn skipped_kind(link: bool, tag: u32) -> &'static str {
+    match (link, tag) {
+        (_, 0xa0000003) => "junction",
+        (true, _) => "symlink",
+        _ => "other",
+    }
+}
+
+#[cfg(windows)]
+fn link_tag(path: &Path) -> std::io::Result<u32> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FileAttributeTagInfo, GetFileInformationByHandleEx,
+    };
+    let file = std::fs::OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    let mut info = FILE_ATTRIBUTE_TAG_INFO::default();
+    // SAFETY: the live handle and writable buffer match FileAttributeTagInfo and its size.
+    if unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileAttributeTagInfo,
+            (&raw mut info).cast(),
+            std::mem::size_of_val(&info) as u32,
+        )
+    } == 0
+    {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(info.ReparseTag)
+}
+
+pub(crate) fn collect_with_skips(
+    inputs: &[PathBuf],
+    list_file: Option<&Path>,
+    recursive: bool,
+    mut skipped: impl FnMut(&Path, &'static str) -> Result<(), String>,
+) -> Result<Vec<Item>, String> {
     let mut paths: Vec<PathBuf> = inputs.to_vec();
     if let Some(list) = list_file {
         paths.extend(read_list(list)?);
@@ -67,6 +113,18 @@ pub fn collect(
                     entry.map_err(|e| format!("cannot read folder {}: {}", p.display(), e))?;
                 if entry.file_type().is_file() {
                     add(entry.into_path());
+                } else if !entry.file_type().is_dir() {
+                    // An entry that cannot be inspected is still recorded; it never stops the scan.
+                    let link = entry.file_type().is_symlink();
+                    #[cfg(windows)]
+                    let kind = if link {
+                        link_tag(entry.path()).map_or("other", |tag| skipped_kind(link, tag))
+                    } else {
+                        skipped_kind(link, 0)
+                    };
+                    #[cfg(not(windows))]
+                    let kind = skipped_kind(link, 0);
+                    skipped(&normalize(entry.path()), kind)?;
                 }
             }
         } else {
@@ -94,6 +152,36 @@ pub fn collect(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sf_classification() {
+        assert_eq!(skipped_kind(true, 0xa0000003), "junction");
+        assert_eq!(skipped_kind(true, 0xa000000c), "symlink");
+        assert_eq!(skipped_kind(true, 0), "symlink");
+        assert_eq!(skipped_kind(false, 0), "other");
+    }
+    #[test]
+    fn a_selected_folder_that_is_a_link_is_refused_not_skipped() {
+        let d = tempfile::tempdir().unwrap();
+        let real = d.path().join("real");
+        let link = d.path().join("link");
+        std::fs::create_dir(&real).unwrap();
+        std::fs::write(real.join("a.txt"), "x").unwrap();
+        #[cfg(windows)]
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .arg(&link)
+                .arg(&real)
+                .status()
+                .unwrap()
+                .success()
+        );
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let error = collect(&[link], None, true).unwrap_err();
+        assert!(error.contains("neither a file nor a folder"), "{error}");
+    }
 
     #[test]
     fn files_folders_lists_and_recursion() {

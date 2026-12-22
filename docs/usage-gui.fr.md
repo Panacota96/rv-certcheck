@@ -40,6 +40,8 @@ flowchart LR
 
 ## Analyser
 
+L’analyse des dossiers ignore les liens symboliques, les jonctions Windows et les autres entrées spéciales. Le message et le rapport indiquent leur nombre. Chaque entrée `input_entry_skipped` du journal donne le chemin et le type. Vérifiez ces chemins pour connaître la couverture de l’analyse.
+
 ![Onglet Analyser : l'exemple évalué au 2026-06-01, vue de la chaîne de leaf-revoked.crt](images/gui-analyze.png)
 
 ```mermaid
@@ -67,6 +69,8 @@ flowchart TD
 
 ## Créer
 
+L’ouverture d’une AC efface la vérification précédente, même en cas d’échec. Vérifiez à nouveau après une importation, une émission, une révocation ou la génération d’une CRL. En cas d’interruption du traitement, l’exécution échoue et son dossier reste incomplet. Si la journalisation, le calcul d’une empreinte ou l’écriture du rapport échoue pendant la création, la commande renvoie une erreur. Vérifiez les fichiers indiqués avant de réessayer. Les certificats et les CRL déjà créés restent sur disque.
+
 ![Onglet Créer : le dossier de l'AC émettrice avec sa liste des émis, et l'assistant Émettre](images/gui-create.png)
 
 L'onglet Créer gère la PKI interne de Rakvor comme décrit étape par étape dans [company-pki.md](company-pki.md) (en
@@ -82,7 +86,7 @@ YubiKey, `C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll`) et appuyez
 n'est nécessaire) ; les numéros de série des jetons apparaissent alors dans chaque choix de clé *jeton*.
 Le choix d’un jeton renseigne son numéro de série et le chemin du module qui l’a détecté. Modifier le chemin
 de recherche efface la liste et conserve les données de l’assistant. Pour changer de module, relancez la recherche
-et choisissez un jeton dans la nouvelle liste. Changer le chemin du module ou le numéro dans un formulaire de clé efface son PIN, et changer le dossier d'AC efface le mot de passe ou le PIN de sa clé.
+et choisissez un jeton dans la nouvelle liste. Changer le chemin du module ou le numéro dans un formulaire de clé efface son PIN, et changer le dossier d'AC efface le mot de passe ou le PIN de sa clé. L'émission, la révocation et la CRL sont refusées tant que le dossier affiché n'est pas celui de l'AC ouverte, et lorsque ce dossier a changé ou n'est plus lisible.
 
 **À droite : les assistants.** Choisissez-en un, remplissez-le et appuyez sur **Exécuter**. L'opération s'exécute en
 arrière-plan ; le résultat montre le résumé, chaque fichier écrit avec son SHA-256, **Ouvrir le dossier**, **Ouvrir le

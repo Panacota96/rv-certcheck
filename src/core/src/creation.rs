@@ -1,5 +1,4 @@
-//! The audited run of a creation operation (pki, csr, lab, tokens, trust-list import), for front-ends that are not
-//! the CLI (the GUI). Same files and the same audit actions as the CLI's creation commands:
+//! Audited creation operations (pki, csr, lab, tokens, trust-list import) shared by the GUI and CLI.
 //!
 //! ```text
 //! <OUT>/logs/<RUN-ID>/audit.jsonl | audit.log | environment.json
@@ -48,6 +47,8 @@ pub struct CreationRun {
     report_dir: PathBuf,
     command: String,
     files: Vec<Value>,
+    failure: Option<String>,
+    unverified_files: Vec<PathBuf>,
 }
 
 fn run_id() -> String {
@@ -64,10 +65,8 @@ fn run_id() -> String {
     )
 }
 
-fn sha256_file(p: &Path) -> Option<String> {
-    std::fs::read(p)
-        .ok()
-        .map(|b| hash_bytes(&b, HashAlgo::Sha256))
+fn sha256_file(p: &Path) -> std::io::Result<String> {
+    std::fs::read(p).map(|b| hash_bytes(&b, HashAlgo::Sha256))
 }
 
 /// The issued.jsonl records of a CA folder, in order (empty when missing).
@@ -125,7 +124,7 @@ impl CreationRun {
             log.record(action, None, details.clone())?;
         }
         let env = crate::env::describe(TOOL_NAME, TOOL_VERSION, frontend, command_line);
-        let env_bytes = serde_json::to_vec_pretty(&env).unwrap_or_default();
+        let env_bytes = serde_json::to_vec_pretty(&env)?;
         std::fs::write(log_dir.join("environment.json"), &env_bytes)?;
         log.record(
             "environment_recorded",
@@ -140,6 +139,8 @@ impl CreationRun {
             report_dir,
             command: command.into(),
             files: vec![],
+            failure: None,
+            unverified_files: vec![],
         })
     }
 
@@ -152,17 +153,29 @@ impl CreationRun {
     }
 
     pub fn record(&mut self, action: &str, item: Option<&str>, details: Value) {
-        // A failing audit write must not be silent: it is reported in the outcome by the next file check.
-        let _ = self.log.record(action, item, details);
+        let result = self.log.record(action, item, details);
+        self.check_record(action, result);
+    }
+    fn check_record(&mut self, action: &str, result: std::io::Result<u64>) {
+        if let Err(e) = result {
+            self.failure
+                .get_or_insert_with(|| format!("audit.jsonl / audit.log ({action}): {e}"));
+        }
     }
 
     /// Records a file the operation wrote (path and SHA-256).
     pub fn file(&mut self, role: &str, p: &Path) {
-        if let Some(h) = sha256_file(p) {
-            let v = json!({"role": role, "path": p.display().to_string(), "sha256": h});
-            self.record("file_written", Some(&p.display().to_string()), v.clone());
-            self.files.push(v);
-        }
+        let h = match sha256_file(p) {
+            Ok(h) => h,
+            Err(e) => {
+                self.unverified_files.push(p.to_owned());
+                self.failure.get_or_insert_with(|| format!("SHA-256: {e}"));
+                return;
+            }
+        };
+        let v = json!({"role": role, "path": p.display().to_string(), "sha256": h});
+        self.record("file_written", Some(&p.display().to_string()), v.clone());
+        self.files.push(v);
     }
 
     /// Records the issued.jsonl record an operation appended (links the two hash chains).
@@ -182,13 +195,31 @@ impl CreationRun {
         summary: Vec<String>,
         result: Value,
     ) -> CreationOutcome {
+        let error = self.failure.as_ref().map(|reason| {
+            let paths = self
+                .files
+                .iter()
+                .filter_map(|v| v["path"].as_str().map(String::from))
+                .chain(
+                    self.unverified_files
+                        .iter()
+                        .map(|p| p.display().to_string()),
+                )
+                .collect::<Vec<_>>()
+                .join(", ");
+            if paths.is_empty() {
+                reason.clone()
+            } else {
+                format!("{reason}\n{paths}")
+            }
+        });
         CreationOutcome {
             run_id: self.run_id.clone(),
             command: self.command.clone(),
-            ok,
-            exit_code,
+            ok: ok && error.is_none(),
+            exit_code: if error.is_some() { 1 } else { exit_code },
             summary,
-            error: None,
+            error,
             files: self
                 .files
                 .iter()
@@ -221,22 +252,43 @@ impl CreationRun {
         self.record(
             "run_finished",
             None,
-            json!({"status": "error", "exit_code": code}),
+            json!({"status": "error", "exit_code": if self.failure.is_some(){1}else{code}}),
         );
         let mut o = self.outcome(false, code, vec![], Value::Null);
-        o.error = Some(e.message.clone());
+        // The operation's own error comes first; a failed log write never hides it.
+        o.error = Some(match o.error {
+            Some(log) => format!("{}\n{log}", e.message),
+            None => e.message.clone(),
+        });
         o
     }
 
     /// Writes report.json / report.txt and closes the log (`run_finished` with the CLI's status and exit code).
     pub fn finish(
         mut self,
+        result: impl serde::Serialize,
+        summary: Vec<String>,
+        notice: &str,
+        exit_code: u8,
+    ) -> CreationOutcome {
+        let result = match serde_json::to_value(result) {
+            Ok(value) => value,
+            Err(_) => {
+                self.failure
+                    .get_or_insert_with(|| "report.json (JSON)".into());
+                return self.fail(&CertError::new(ErrorKind::Io, "report.json (JSON)"));
+            }
+        };
+        self.finish_value(result, summary, notice, exit_code)
+    }
+    fn finish_value(
+        mut self,
         result: Value,
         summary: Vec<String>,
         notice: &str,
         exit_code: u8,
     ) -> CreationOutcome {
-        let report = json!({
+        let mut report = json!({
             "schema": SCHEMA_CREATION_REPORT,
             "tool": TOOL_NAME, "version": TOOL_VERSION, "run_id": self.run_id, "command": self.command,
             "result": result, "files": self.files, "notice": notice,
@@ -263,31 +315,55 @@ impl CreationRun {
             id = self.run_id,
             body = summary.join("\n"),
         );
+        // A run that already failed never reads as a complete one.
+        if let Some(error) = self.outcome(false, 1, vec![], Value::Null).error {
+            report["error"] = json!(error);
+            text.push_str(&format!("\nERROR: {error}\n"));
+        }
         text.push_str(&format!(
             "\nAudit log: {}\n",
             self.log_dir.join("audit.jsonl").display()
         ));
-        let _ = std::fs::create_dir_all(&self.report_dir);
-        for (name, bytes) in [
-            (
-                "report.json",
-                serde_json::to_vec_pretty(&report).unwrap_or_default(),
-            ),
-            ("report.txt", text.into_bytes()),
-        ] {
-            let p = self.report_dir.join(name);
-            if std::fs::write(&p, &bytes).is_ok() {
-                self.record(
-                    "report_written",
-                    Some(name),
-                    json!({"sha256": hash_bytes(&bytes, HashAlgo::Sha256)}),
-                );
+
+        if let Err(e) = std::fs::create_dir_all(&self.report_dir) {
+            self.failure
+                .get_or_insert_with(|| format!("{}: {e}", self.report_dir.display()));
+        } else {
+            for (name, data) in [
+                (
+                    "report.json",
+                    serde_json::to_vec_pretty(&report).map_err(std::io::Error::from),
+                ),
+                ("report.txt", Ok(text.into_bytes())),
+            ] {
+                let p = self.report_dir.join(name);
+                match data.and_then(|bytes| {
+                    std::fs::write(&p, &bytes)?;
+                    Ok(bytes)
+                }) {
+                    Ok(bytes) => self.record(
+                        "report_written",
+                        Some(name),
+                        json!({"sha256":hash_bytes(&bytes,HashAlgo::Sha256)}),
+                    ),
+                    Err(e) => {
+                        self.failure
+                            .get_or_insert_with(|| format!("{}: {e}", p.display()));
+                    }
+                }
             }
         }
+        let (status, exit_code) = if self.failure.is_some() {
+            ("error", 1)
+        } else if exit_code == 0 {
+            ("ok", 0)
+        } else {
+            ("findings", exit_code)
+        };
         self.record(
             "run_finished",
             None,
-            json!({"status": if exit_code == 0 { "ok" } else { "findings" }, "exit_code": exit_code}),
+            json!({"status":status,"exit_code":exit_code}),
         );
         self.outcome(exit_code == 0, exit_code, summary, result)
     }
@@ -338,4 +414,87 @@ mod tests {
         assert_eq!((o.ok, o.exit_code), (false, 3));
         assert_eq!(o.error.as_deref(), Some("refused"));
     }
+}
+
+#[test]
+fn sf_report_failure() {
+    let d = tempfile::tempdir().unwrap();
+    let mut r = CreationRun::start(d.path(), "t", "gui", "pki issue", json!({}), &[], &[]).unwrap();
+    let f = d.path().join("issued.crt");
+    std::fs::write(&f, "x").unwrap();
+    r.file("certificate", &f);
+    std::fs::create_dir_all(r.report_dir.join("report.json")).unwrap();
+    let o = r.finish(json!({}), vec![], "", 0);
+    assert!(!o.ok);
+    assert_ne!(o.exit_code, 0);
+    assert_eq!(o.files[0].1, f);
+    assert!(o.error.unwrap().contains("issued.crt"));
+}
+
+#[test]
+fn sf_first_failure() {
+    let d = tempfile::tempdir().unwrap();
+    let mut r = CreationRun::start(d.path(), "t", "cli", "pki crl", json!({}), &[], &[]).unwrap();
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::LockFile;
+        let blocker = std::fs::File::open(r.log_dir.join("audit.jsonl")).unwrap();
+        // SAFETY: this live handle owns the byte-range lock until dropped.
+        assert_ne!(
+            unsafe { LockFile(blocker.as_raw_handle(), 0, 0, u32::MAX, 0) },
+            0
+        );
+        r.record("crl_written", None, json!({}));
+        assert!(r.failure.is_some());
+    }
+    #[cfg(not(windows))]
+    r.check_record("crl_written", Err(std::io::ErrorKind::WriteZero.into()));
+    let crl = d.path().join("ca.crl");
+    std::fs::write(&crl, "created").unwrap();
+    r.file("crl", &crl);
+    std::fs::write(r.report_dir.parent().unwrap(), "blocked").unwrap();
+    let o = r.finish(json!({}), vec![], "", 0);
+    assert_eq!((o.ok, o.exit_code), (false, 1));
+    assert_eq!(o.files[0].1, crl);
+    assert!(o.error.unwrap().contains("crl_written"));
+    assert!(crl.is_file());
+}
+#[test]
+fn sf_missing_file() {
+    let d = tempfile::tempdir().unwrap();
+    let mut r = CreationRun::start(d.path(), "t", "gui", "pki issue", json!({}), &[], &[]).unwrap();
+    r.file("certificate", &d.path().join("gone.crt"));
+    let o = r.finish(json!({}), vec![], "", 0);
+    assert_eq!((o.ok, o.exit_code), (false, 1));
+    assert!(o.files.is_empty());
+    assert!(o.error.unwrap().contains("gone.crt"));
+    for name in ["report.json", "report.txt"] {
+        let text = std::fs::read_to_string(o.report_dir.join(name)).unwrap();
+        assert!(text.contains("gone.crt"), "{name}");
+    }
+    let log = std::fs::read_to_string(o.log_dir.join("audit.jsonl")).unwrap();
+    let end: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+    assert_eq!(end["details"]["exit_code"], 1);
+}
+
+#[test]
+fn sf_operation_error_is_kept_next_to_a_log_error() {
+    let d = tempfile::tempdir().unwrap();
+    let mut r = CreationRun::start(d.path(), "t", "gui", "pki issue", json!({}), &[], &[]).unwrap();
+    r.file("certificate", &d.path().join("gone.crt"));
+    let o = r.fail(&CertError::new(ErrorKind::Policy, "refused by policy"));
+    let error = o.error.unwrap();
+    assert!(error.starts_with("refused by policy") && error.contains("gone.crt"));
+    assert_eq!(o.exit_code, 1);
+}
+
+#[test]
+fn sf_serialization_error() {
+    let d = tempfile::tempdir().unwrap();
+    let r = CreationRun::start(d.path(), "t", "gui", "pki issue", json!({}), &[], &[]).unwrap();
+    let invalid = std::collections::BTreeMap::from([((1, 2), true)]);
+    let o = r.finish(invalid, vec![], "", 0);
+    assert_eq!((o.ok, o.exit_code), (false, 1));
+    assert!(!o.report_dir.join("report.json").exists());
 }

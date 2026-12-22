@@ -1,6 +1,8 @@
 {
   "lang": "en",
   "labels": {
+    "worker_interrupted": "Worker stopped unexpectedly. The run folder is incomplete.",
+    "input_skipped": "Warning — entries skipped (see audit log)",
     "title_statistics": "Run statistics report",
     "title_technical": "Technical review",
     "title_summary": "Customer summary",
@@ -567,6 +569,7 @@
     "err_examiner_rsa": "The examiner profile needs an RSA key (rsa-3072 or rsa-4096): rv-hashinv signs PDF reports with RSA keys only, so an EC or Ed25519 examiner certificate could not sign reports.",
     "err_p12_password": "Type the .p12 password (twice).",
     "err_open_ca_first": "Open a CA folder first (left).",
+    "err_ca_not_current": "The CA folder shown is not the open CA, or it changed or can no longer be read. Press Open again.",
     "err_serial": "Pick the certificate to revoke.",
     "err_reason": "Pick an RFC 5280 reason.",
     "err_csr_out": "Give the CSR file to write.",
@@ -981,10 +984,10 @@
           "validation": ""
         },
         "warnings": {
-          "meaning": "Shows the warnings collected during analysis.",
-          "input": "Click the heading when warnings are present.",
+          "meaning": "Shows the warnings collected during analysis. Folder scans count skipped links and special entries here. See input_entry_skipped in the audit log for every path.",
+          "input": "Click the heading to collapse or expand the list when warnings are present.",
           "required": "button",
-          "default": "",
+          "default": "Expanded",
           "validation": ""
         },
         "result_row": {
@@ -1094,7 +1097,7 @@
           "validation": ""
         },
         "verify_ca": {
-          "meaning": "Checks the CA's issuance log hash chain and the recorded files it covers. The result describes these checks only.",
+          "meaning": "Checks the CA's issuance log hash chain and the recorded files it covers. The result describes these checks only. Opening or changing the CA clears the result. Verify again after each change.",
           "input": "Click with a CA path and a Runs folder. Disabled while an operation is running.",
           "required": "button",
           "default": "",

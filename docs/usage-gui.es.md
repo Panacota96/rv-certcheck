@@ -39,6 +39,8 @@ flowchart LR
 
 ## Analizar
 
+Al explorar carpetas se omiten los enlaces simbólicos, las uniones de Windows y otras entradas especiales. El aviso y el informe indican la cantidad. Cada registro `input_entry_skipped` incluye la ruta y el tipo. Revisa esas rutas para comprobar la cobertura del análisis.
+
 ![Pestaña Analizar: la muestra evaluada el 2026-06-01, vista de la cadena de leaf-revoked.crt](images/gui-analyze.png)
 
 ```mermaid
@@ -66,6 +68,8 @@ flowchart TD
 
 ## Crear
 
+Abrir una CA borra la verificación anterior, incluso si falla la apertura. Vuelve a verificar tras importar, emitir, revocar o generar una CRL. Si el proceso se interrumpe, la ejecución falla y su carpeta queda incompleta. Si falla el registro de auditoría, el cálculo de un hash o la escritura de un informe durante la creación, el comando devuelve un error. Revisa los archivos indicados antes de repetir la operación. Los certificados y las CRL ya creados se conservan.
+
 ![Pestaña Crear: la carpeta de la CA emisora con su lista de emitidos, y el asistente Emitir](images/gui-create.png)
 
 La pestaña Crear maneja la PKI interna de Rakvor como se describe paso a paso en [company-pki.md](company-pki.md) (en
@@ -81,7 +85,7 @@ operación. **Tokens físicos**: escriba el módulo PKCS#11 (para una YubiKey,
 seriales de los tokens aparecen entonces en cada opción de clave *token*.
 Al elegir un token se rellenan su número de serie y la ruta del módulo que lo enumeró. Cambiar la ruta de la
 consulta borra la lista y conserva los datos del asistente. Para cambiar de módulo, vuelva a listar los tokens
-y elija uno de la nueva lista. Cambiar la ruta del módulo o el serial en un formulario de clave borra su PIN, y cambiar la carpeta de la CA borra la contraseña o el PIN de su clave.
+y elija uno de la nueva lista. Cambiar la ruta del módulo o el serial en un formulario de clave borra su PIN, y cambiar la carpeta de la CA borra la contraseña o el PIN de su clave. Emitir, revocar y CRL se rechazan hasta que la carpeta mostrada sea la de la CA abierta, y cuando esa carpeta cambió o ya no se puede leer.
 
 **Derecha: los asistentes.** Elija uno, complételo y pulse **Ejecutar**. La operación se ejecuta en segundo plano; el
 resultado muestra el resumen, cada archivo escrito con su SHA-256, **Abrir carpeta**, **Abrir informe** y **Abrir

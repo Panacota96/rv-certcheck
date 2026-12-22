@@ -1,6 +1,8 @@
 {
   "lang": "fr",
   "labels": {
+    "worker_interrupted": "Le traitement a été interrompu. Le dossier d’exécution est incomplet.",
+    "input_skipped": "Attention — entrées ignorées (voir le journal d’audit)",
     "title_statistics": "Rapport statistique de l'exécution",
     "title_technical": "Revue technique",
     "title_summary": "Synthèse pour le client",
@@ -567,6 +569,7 @@
     "err_examiner_rsa": "Le profil expert exige une clé RSA (rsa-3072 ou rsa-4096) : rv-hashinv signe les rapports PDF uniquement avec des clés RSA, un certificat expert EC ou Ed25519 ne pourrait donc pas signer de rapports.",
     "err_p12_password": "Saisissez le mot de passe du .p12 (deux fois).",
     "err_open_ca_first": "Ouvrez d'abord un dossier d'AC (à gauche).",
+    "err_ca_not_current": "Le dossier affiché n'est pas celui de l'AC ouverte, ou il a changé ou n'est plus lisible. Ouvrez-le à nouveau.",
     "err_serial": "Choisissez le certificat à révoquer.",
     "err_reason": "Choisissez un motif RFC 5280.",
     "err_csr_out": "Indiquez le fichier CSR à écrire.",
@@ -981,10 +984,10 @@
           "validation": ""
         },
         "warnings": {
-          "meaning": "Affiche les avertissements recueillis pendant l'analyse.",
-          "input": "Cliquez sur le titre lorsque des avertissements sont présents.",
+          "meaning": "Affiche les avertissements recueillis pendant l'analyse. Le nombre de liens et d’entrées spéciales ignorés figure ici. Consultez chaque chemin dans les entrées input_entry_skipped du journal.",
+          "input": "Cliquez sur le titre pour replier ou déplier la liste lorsque des avertissements sont présents.",
           "required": "button",
-          "default": "",
+          "default": "Dépliée",
           "validation": ""
         },
         "result_row": {
@@ -1094,7 +1097,7 @@
           "validation": ""
         },
         "verify_ca": {
-          "meaning": "Contrôle la chaîne d'empreintes du journal d'émission de l'AC et les fichiers enregistrés qu'elle couvre. Le résultat porte uniquement sur ces contrôles.",
+          "meaning": "Contrôle la chaîne d'empreintes du journal d'émission de l'AC et les fichiers enregistrés qu'elle couvre. Le résultat porte uniquement sur ces contrôles. Ouvrir ou modifier l’AC efface le résultat. Vérifiez à nouveau après chaque modification.",
           "input": "Cliquez après avoir indiqué un dossier d'AC et un dossier d'exécution. Le bouton est désactivé pendant une opération.",
           "required": "button",
           "default": "",

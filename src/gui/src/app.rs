@@ -265,28 +265,49 @@ impl HashInvApp {
     }
 
     fn drain(&mut self) {
-        if let Some(rx) = &self.op_rx
-            && let Ok(r) = rx.try_recv()
-        {
-            self.state.create_finish(r);
-            self.op_rx = None;
+        use std::sync::mpsc::TryRecvError::{Disconnected, Empty};
+        let catalog = self.state.catalog();
+        match self.op_rx.as_ref().map(Receiver::try_recv) {
+            Some(Ok(r)) => {
+                self.state.create_finish(r);
+                self.op_rx = None;
+            }
+            Some(Err(Disconnected)) => {
+                let error = catalog.label("worker_interrupted");
+                self.state.create.verify = None;
+                self.state.create_finish(OpResult {
+                    outcome: rv_certcheck_core::creation::CreationOutcome {
+                        exit_code: 1,
+                        error: Some(error.clone()),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+                self.create_notice = Some(error.clone());
+                self.trust_notice = Some(error);
+                self.op_rx = None;
+            }
+            _ => {}
         }
         let Some(rx) = &self.rx else { return };
-        let mut finished = false;
-        while let Ok(m) = rx.try_recv() {
-            match m {
-                Msg::Event(e) => self.state.apply(&e),
-                Msg::Done(Ok(_)) => finished = true,
-                Msg::Done(Err(e)) => {
-                    self.state.fail(e);
-                    finished = true;
+        loop {
+            match rx.try_recv() {
+                Ok(Msg::Event(e)) => self.state.apply(&e),
+                Ok(Msg::Done(result)) => {
+                    if let Err(e) = result {
+                        self.state.fail(e);
+                    }
+                    break;
+                }
+                Err(Empty) => return,
+                Err(Disconnected) => {
+                    self.state.fail(catalog.label("worker_interrupted"));
+                    break;
                 }
             }
         }
-        if finished {
-            self.rx = None;
-            self.started = None;
-        }
+        self.rx = None;
+        self.started = None;
     }
 
     fn header(&mut self, ui: &mut egui::Ui) {
@@ -1154,6 +1175,7 @@ impl HashInvApp {
                     self.help.field_label("analyze", "warnings"),
                     self.state.warnings.len()
                 ))
+                .default_open(true)
                 .show(ui, |ui| {
                     for w in &self.state.warnings {
                         ui.label(w);
@@ -1464,20 +1486,27 @@ impl HashInvApp {
         let busy = self.state.create.busy;
         section_title(ui, self.help.field_label("create", "ca_folder"));
         ui.horizontal(|ui| {
-            self.help.field_tip(
-                entry(
-                    ui,
-                    &mut self.state.create.ca_entry,
-                    &t("ca_folder_hint"),
-                    400.0,
-                ),
-                "create",
-                "ca_folder",
-            );
+            if self
+                .help
+                .field_tip(
+                    entry(
+                        ui,
+                        &mut self.state.create.ca_entry,
+                        &t("ca_folder_hint"),
+                        400.0,
+                    ),
+                    "create",
+                    "ca_folder",
+                )
+                .changed()
+            {
+                self.state.create.verify = None;
+            }
             if let Some(d) = browse(ui, true, |ui| {
                 self.help
                     .field_tip(ui.button(t("browse")), "create", "browse_ca_folder")
             }) {
+                self.state.create.verify = None;
                 self.state.create.ca_entry = d.display().to_string();
             }
         });
@@ -2495,10 +2524,9 @@ impl HashInvApp {
                             let col = if o.ok { GREEN } else { RED };
                             ui.colored_label(
                                 col,
-                                o.summary
-                                    .first()
-                                    .cloned()
-                                    .or(o.error.clone())
+                                o.error
+                                    .clone()
+                                    .or_else(|| o.summary.first().cloned())
                                     .unwrap_or_default(),
                             );
                         }
@@ -2678,7 +2706,7 @@ impl HashInvApp {
         }
         self.help.set_lang(&self.state.ui_lang);
         self.drain();
-        if self.state.is_running() || self.state.create.busy {
+        if self.rx.is_some() || self.op_rx.is_some() {
             // Keep the elapsed timer moving even when no event arrives (large files).
             ui.ctx().request_repaint_after(Duration::from_millis(200));
         }
@@ -2790,4 +2818,48 @@ mod launch_tests {
                 .is_some_and(|n| n.contains("--case-dir"))
         );
     }
+}
+
+#[test]
+fn sf_disconnect() {
+    let mut app = HashInvApp::new();
+    let (tx, rx) = channel();
+    app.rx = Some(rx);
+    tx.send(Msg::Event(Event::InputSkipped {
+        count: 4,
+        examples: vec!["skipped".into()],
+    }))
+    .unwrap();
+    app.drain();
+    assert!(app.rx.is_some());
+    assert_eq!(app.state.warnings.len(), 1);
+    drop(tx);
+    app.op_rx = Some(channel().1);
+    app.state.create.busy = true;
+    app.drain();
+    assert!(matches!(app.state.phase, Phase::Failed(_)));
+    assert_eq!(app.state.create.last.as_ref().unwrap().exit_code, 1);
+    assert!(app.rx.is_none() && app.op_rx.is_none() && !app.state.create.busy);
+}
+
+#[test]
+fn sf_queued_final() {
+    let mut app = HashInvApp::new();
+    let (tx, rx) = channel();
+    app.rx = Some(rx);
+    tx.send(Msg::Event(Event::Error {
+        path: None,
+        message: "queued".into(),
+    }))
+    .unwrap();
+    tx.send(Msg::Done(Ok(Default::default()))).unwrap();
+    drop(tx);
+    let (tx, rx) = channel();
+    app.op_rx = Some(rx);
+    tx.send(OpResult::default()).unwrap();
+    drop(tx);
+    app.drain();
+    assert_eq!(app.state.warnings.len(), 1);
+    assert!(!matches!(app.state.phase, Phase::Failed(_)));
+    assert_eq!(app.state.create.last.unwrap().exit_code, 0);
 }

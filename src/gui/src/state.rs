@@ -859,6 +859,11 @@ impl GuiState {
                     eta_ms: *eta_ms,
                 };
             }
+            Event::InputSkipped { count, examples } => {
+                let label = self.catalog().label("input_skipped");
+                self.warnings
+                    .push(format!("{label}: {count} — {}", examples.join(", ")));
+            }
             Event::Error { path, message } => {
                 self.warnings
                     .push(format!("{}: {}", path.as_deref().unwrap_or("-"), message))
@@ -1689,7 +1694,7 @@ mod tests {
             s.create.ca_entry = base.join("root").display().to_string();
             assert_eq!(
                 s.create_prepare().unwrap_err(),
-                s.catalog().ui("err_open_ca_first"),
+                s.catalog().ui("err_ca_not_current"),
                 "{w:?}"
             );
             assert!(s.create.issue.ca_secret.is_empty() && s.create.crl.ca_secret.is_empty());
@@ -1708,7 +1713,7 @@ mod tests {
             typed(&mut s.create.crl.ca_secret, int_pw);
             let refused = s.create_prepare().err();
             std::fs::write(&ca_json, &saved).unwrap();
-            assert_eq!(refused, Some(s.catalog().ui("err_open_ca_first")));
+            assert_eq!(refused, Some(s.catalog().ui("err_ca_not_current")));
             assert!(s.create.crl.ca_secret.is_empty());
         }
 

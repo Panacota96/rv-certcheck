@@ -126,6 +126,10 @@
           "type": "integer",
           "minimum": 0
         },
+        "input_entries_skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
         "errors": {
           "type": "integer",
           "minimum": 0

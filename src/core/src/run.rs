@@ -12,7 +12,7 @@ use crate::case::{self, Case, CaseRole, Comparison, Registration, Writer};
 use crate::certscan::{self, CertOptions, ItemScan};
 use crate::events::{Event, eta_ms};
 use crate::hash::{HashAlgo, hash_bytes, hash_reader, validate_selection};
-use crate::input::collect;
+use crate::input::collect_with_skips;
 use crate::report::{self, AuditRef, CaseInfo, CaseTally, ItemResult, RunInfo, RunTotals};
 use crate::time::{utc_compact, utc_from, utc_now};
 use serde_json::{Value, json};
@@ -406,7 +406,35 @@ fn pipeline(
         }
     };
 
-    let items = match collect(&cfg.inputs, cfg.input_list.as_deref(), cfg.recursive) {
+    let mut skipped = 0u64;
+    let mut examples = Vec::new();
+    let collected = collect_with_skips(
+        &cfg.inputs,
+        cfg.input_list.as_deref(),
+        cfg.recursive,
+        |path, kind| {
+            let path = path.display().to_string();
+            log.record(
+                "input_entry_skipped",
+                None,
+                json!({"path":path,"kind":kind}),
+            )
+            .map_err(io)?;
+            skipped += 1;
+            if examples.len() < 3 {
+                examples.push(path);
+            }
+            Ok(())
+        },
+    );
+
+    if skipped > 0 {
+        sink(&Event::InputSkipped {
+            count: skipped,
+            examples,
+        });
+    }
+    let items = match collected {
         Ok(i) => i,
         Err(e) => {
             log.record("error", None, json!({"stage": "input", "message": e}))
@@ -762,6 +790,7 @@ fn pipeline(
         timestamp: json!({"status": "off"}),
         case: link.as_deref().map(|l| l.info(cfg.case_role)),
         extra_limitations: run_notes.clone(),
+        skipped,
     };
     let log_dir_s = log_dir.display().to_string();
     for r in &results {
@@ -1060,6 +1089,156 @@ mod tests {
         }
     }
 
+    #[test]
+    fn sf_one_link_is_audited_counted_and_reported() {
+        let d = tempfile::tempdir().unwrap();
+        let (root, target) = (d.path().join("input"), d.path().join("target"));
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&target).unwrap();
+        let link = root.join("link");
+        #[cfg(windows)]
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .arg(&link)
+                .arg(&target)
+                .status()
+                .unwrap()
+                .success()
+        );
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let mut counted = 0;
+        let s = run(
+            &cfg(root, d.path().join("out")),
+            &mut |e| {
+                if let Event::InputSkipped { count, .. } = e {
+                    counted = *count;
+                }
+            },
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(counted, 1);
+        let audit = std::fs::read_to_string(s.log_dir.join("audit.jsonl")).unwrap();
+        assert_eq!(audit.matches("input_entry_skipped").count(), 1);
+        let html = std::fs::read_to_string(s.report_dir.join("statistics.en.html")).unwrap();
+        assert!(html.contains("entries skipped (see audit log): 1"));
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn sf_links() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("input");
+        let target = d.path().join("target");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&target).unwrap();
+        let file = target.join("file");
+        std::fs::write(&file, "x").unwrap();
+        for n in 0..5 {
+            assert!(
+                std::process::Command::new("cmd")
+                    .args(["/c", "mklink", "/J"])
+                    .arg(root.join(format!("junction{n}")))
+                    .arg(&target)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
+        let mut expected = 5u64;
+        for (name, result) in [
+            (
+                "file",
+                std::os::windows::fs::symlink_file(&file, root.join("file")),
+            ),
+            (
+                "dir",
+                std::os::windows::fs::symlink_dir(&target, root.join("dir")),
+            ),
+        ] {
+            if let Err(e) = result {
+                assert_eq!(e.raw_os_error(), Some(1314));
+                eprintln!("SKIP {name}: {e}");
+            } else {
+                expected += 1;
+            }
+        }
+        for e in walkdir::WalkDir::new(&root).follow_links(false) {
+            let e = e.unwrap();
+            if e.depth() > 0 {
+                assert!(
+                    std::fs::symlink_metadata(e.path())
+                        .unwrap()
+                        .file_type()
+                        .is_symlink()
+                );
+                assert!(e.file_type().is_symlink());
+            }
+        }
+        assert!(
+            crate::input::collect(std::slice::from_ref(&root), None, true)
+                .unwrap()
+                .is_empty()
+        );
+        let mut events = vec![];
+        let s = run(
+            &cfg(root.clone(), d.path().join("out")),
+            &mut |e| events.push(e.clone()),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(s.items, 0);
+        assert!(events.iter().any(
+            |e| matches!(e,Event::InputSkipped{count,examples} if *count==expected && examples.len()==3)
+        ));
+        assert!(
+            crate::verify::verify_log(&s.log_dir.join("audit.jsonl"))
+                .unwrap()
+                .problems
+                .is_empty()
+        );
+        let audit = std::fs::read_to_string(s.log_dir.join("audit.jsonl")).unwrap();
+
+        let entries: Vec<Value> = audit
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .filter(|v: &Value| v["action"] == "input_entry_skipped")
+            .collect();
+        assert_eq!(entries.len() as u64, expected);
+        for v in entries {
+            let path = Path::new(v["details"]["path"].as_str().unwrap());
+            assert_eq!(path.parent(), Some(root.as_path()));
+            assert_eq!(
+                v["details"]["kind"],
+                if path
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("junction")
+                {
+                    "junction"
+                } else {
+                    "symlink"
+                }
+            );
+        }
+        let stats: Value =
+            serde_json::from_slice(&std::fs::read(s.report_dir.join("statistics.json")).unwrap())
+                .unwrap();
+        assert_eq!(stats["totals"]["input_entries_skipped"], expected);
+        std::fs::write(root.join("real.txt"), "evidence").unwrap();
+        let case = d.path().join("case");
+        let s = run(
+            &case_cfg(&case, CaseRole::Intake, vec![root]),
+            &mut |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(s.items, 1);
+        assert!(case::verify_case(&case).problems.is_empty());
+    }
     #[test]
     fn full_run_writes_logs_and_reports() {
         let ev = tempfile::tempdir().unwrap();

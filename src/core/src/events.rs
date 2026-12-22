@@ -19,6 +19,10 @@ pub enum Event {
         total_items: u64,
         total_bytes: u64,
     },
+    InputSkipped {
+        count: u64,
+        examples: Vec<String>,
+    },
     ItemStarted {
         index: u64,
         path: String,

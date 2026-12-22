@@ -429,7 +429,7 @@ Inspect certificates, chains and related files at a selected time and for a sele
 | **Evidence IDs** | Shows available case IDs for evidence and registry results. Comparison needs a successfully hashed file, a registry match and a shared algorithm. | Button | Click the heading to expand or collapse the list. | - |
 | **Open report** | Opens the statistics HTML page for the run. | Button | Click when a run result is available. | - |
 | **Open log folder** | Opens the run's log folder. | Button | Click when a run result is available. | - |
-| **Warnings** | Shows the warnings collected during analysis. | Button | Click the heading when warnings are present. | - |
+| **Warnings** | Shows the warnings collected during analysis. Folder scans count skipped links and special entries here. See input_entry_skipped in the audit log for every path. | Button | Click the heading to collapse or expand the list when warnings are present. | - |
 | **Item** | Shows the chain details available for an analyzed item. | Button | Click a filename in the results table. | - |
 | **Chain** | Shows parsed certificate fields for a node of the selected chain. | Button | Click the certificate subject in the chain view. | - |
 | **certificate.txt** | Shows the OpenSSL certificate text for the selected item when available. | Button | Click certificate.txt to expand or collapse the preview. | - |
@@ -459,7 +459,7 @@ Manage an internal certificate authority (CA), generate a certificate request or
 | **CA folder** | Identifies the existing CA folder to open or verify. | Required | Type or browse to its path. Issue, Revoke and CRL work with the CA already opened. | For Open or Verify, the path must be nonempty and contain a CA folder the tool can read. |
 | **Browse…** | Identifies the existing CA folder to open or verify. | Button | Choose in the Windows dialog. | - |
 | **Open (pki show)** | Opens the entered CA folder and shows its metadata and issued certificates. | Button | Click with a CA path and a Runs folder. Disabled while an operation is running. | - |
-| **Verify (pki verify)** | Checks the CA's issuance log hash chain and the recorded files it covers. The result describes these checks only. | Button | Click with a CA path and a Runs folder. Disabled while an operation is running. | - |
+| **Verify (pki verify)** | Checks the CA's issuance log hash chain and the recorded files it covers. The result describes these checks only. Opening or changing the CA clears the result. Verify again after each change. | Button | Click with a CA path and a Runs folder. Disabled while an operation is running. | - |
 | **Runs folder (audit logs and reports)** | Sets where operation logs and reports go, including imports from Trust lists. | Required | Enter or browse to a writable folder. | A blank path is rejected. Initially rakvor-out. |
 | **Browse…** | Sets where operation logs and reports go, including imports from Trust lists. | Button | Choose in the Windows dialog. | - |
 | **PKCS#11 module, e.g. C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll** | Sets the PKCS#11 module path for listing and picking tokens. Changing the path clears the list and leaves filled wizards unchanged. | Required | Type the path of a PKCS#11 library, such as a .dll on Windows. After changing the module path, list tokens again before entering a PIN. | Required for List tokens. The path must identify a loadable PKCS#11 module. |

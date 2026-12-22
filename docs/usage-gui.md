@@ -36,6 +36,8 @@ flowchart LR
 
 ## Analyze
 
+Folder scans skip symbolic links, Windows junctions and other special entries. The warning and report give the count. Each `input_entry_skipped` audit record gives the path and kind. Check those paths before concluding that the scan covered your evidence.
+
 ![Analyze tab: the sample judged at 2026-06-01, chain view of leaf-revoked.crt](images/gui-analyze.png)
 
 ```mermaid
@@ -63,6 +65,8 @@ flowchart TD
 
 ## Create
 
+Opening a CA clears the previous verification, even if opening fails. Verify again after import, issue, revocation or CRL generation. If a worker stops unexpectedly, the run fails and its folder is incomplete. If an audit, file hash or report write fails during creation, the command returns an error. Check the listed files before retrying. Certificates and CRLs already created remain on disk.
+
 ![Create tab: the issuing CA folder with its issued list, and the Issue wizard](images/gui-create.png)
 
 The Create tab runs Rakvor's internal PKI as described step by step in [company-pki.md](company-pki.md).
@@ -75,7 +79,7 @@ operation's audit log and report go. **Hardware tokens**: type the PKCS#11 modul
 `C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll`) and press **List tokens** (no PIN needed); the token
 serials then appear in every *token* key choice.
 Picking a token fills in its serial and the module that listed it. Changing the listing path clears the list
-and leaves the wizard unchanged. To switch modules, list tokens again and pick one from the new list. Changing the module path or serial in a key form wipes its PIN, and changing the CA folder wipes the CA key's password or PIN.
+and leaves the wizard unchanged. To switch modules, list tokens again and pick one from the new list. Changing the module path or serial in a key form wipes its PIN, and changing the CA folder wipes the CA key's password or PIN. Issue, Revoke and CRL are refused until the folder shown is the open CA, and when that folder changed or can no longer be read.
 
 **Right: the wizards.** Choose one, fill it in and press **Run**. The operation runs in the background; the result
 shows the summary, every file written with its SHA-256, **Open folder**, **Open report** and **Open log folder**.
