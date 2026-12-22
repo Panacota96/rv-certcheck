@@ -283,6 +283,44 @@ fn token_rows_and_picker_follow_the_listing() {
 
 #[test]
 fn required_fields_are_marked() {
+    // Written out here on purpose: comparing the help data with itself would accept any change to it.
+    let expected: BTreeSet<(&str, &str)> = [
+        ("analyze", &["validation_date", "hashes", "out_dir"][..]),
+        (
+            "create",
+            &[
+                "ca_folder",
+                "runs_folder",
+                "token_module",
+                "new_ca_folder",
+                "ca_id",
+                "subject",
+                "validity_days",
+                "existing_key",
+                "key_password",
+                "password_again",
+                "module",
+                "token_serial",
+                "pin",
+                "confirm_root",
+                "ca_cert_file",
+                "key_id",
+                "csr_file",
+                "ca_secret",
+                "p12_new_password",
+                "serial",
+                "next_update_days",
+                "csr_out",
+                "seed",
+                "lab_out",
+                "tls_sans",
+            ][..],
+        ),
+        ("trust_lists", &["import_file"][..]),
+    ]
+    .iter()
+    .flat_map(|(s, fields)| fields.iter().map(move |f| (*s, *f)))
+    .collect();
     for lang in LANGS {
         let mut h = help::Help::new(CATALOG, SCREENS);
         h.set_lang(lang);
@@ -292,7 +330,7 @@ fn required_fields_are_marked() {
                 let label = h.field_label(s.id, f.id);
                 assert_eq!(
                     label.ends_with(help::REQUIRED_MARK),
-                    CATALOG(lang)["help"][s.id]["field"][f.id]["required"] == "yes",
+                    expected.contains(&(s.id, f.id)),
                     "{}.{}",
                     s.id,
                     f.id

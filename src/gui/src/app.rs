@@ -37,6 +37,8 @@ enum Msg {
 pub struct HashInvApp {
     state: GuiState,
     rx: Option<Receiver<Msg>>,
+    /// `RunFinished`, held back until the worker's result arrives: the window stays locked until then.
+    final_event: Option<Event>,
     op_rx: Option<Receiver<OpResult>>,
     cancel: Arc<AtomicBool>,
     started: Option<Instant>,
@@ -163,6 +165,7 @@ impl HashInvApp {
         HashInvApp {
             state,
             rx: None,
+            final_event: None,
             op_rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             started: None,
@@ -292,8 +295,12 @@ impl HashInvApp {
         let Some(rx) = &self.rx else { return };
         loop {
             match rx.try_recv() {
+                Ok(Msg::Event(e @ Event::RunFinished { .. })) => self.final_event = Some(e),
                 Ok(Msg::Event(e)) => self.state.apply(&e),
                 Ok(Msg::Done(result)) => {
+                    if let Some(e) = self.final_event.take() {
+                        self.state.apply(&e);
+                    }
                     if let Err(e) = result {
                         self.state.fail(e);
                     }
@@ -301,6 +308,9 @@ impl HashInvApp {
                 }
                 Err(Empty) => return,
                 Err(Disconnected) => {
+                    if let Some(e) = self.final_event.take() {
+                        self.state.apply(&e);
+                    }
                     self.state.fail(catalog.label("worker_interrupted"));
                     break;
                 }
@@ -308,6 +318,14 @@ impl HashInvApp {
         }
         self.rx = None;
         self.started = None;
+        // Files can be dropped again: the refusal no longer applies.
+        if self.notice.as_ref().is_some_and(|n| {
+            ["en", "es", "fr"]
+                .iter()
+                .any(|l| *n == rv_certcheck_core::i18n::catalog(l).ui("drop_ignored_running"))
+        }) {
+            self.notice = None;
+        }
     }
 
     fn header(&mut self, ui: &mut egui::Ui) {
@@ -493,7 +511,10 @@ impl HashInvApp {
                 .collect()
         });
         for p in dropped {
-            self.state.add_input(p);
+            if !self.state.add_input(p) {
+                self.notice = Some(self.state.catalog().ui("drop_ignored_running"));
+                break;
+            }
         }
         let mut remove = None;
         egui::ScrollArea::vertical()
@@ -2750,6 +2771,86 @@ impl eframe::App for HashInvApp {
 mod launch_tests {
     use super::*;
     use crate::launch::parse_launch_args;
+
+    #[test]
+    fn the_window_stays_locked_until_the_result_arrives() {
+        for delivered in [true, false] {
+            let mut app = HashInvApp::new();
+            app.state.phase = crate::state::Phase::Running;
+            let (tx, rx) = channel();
+            app.rx = Some(rx);
+            tx.send(Msg::Event(Event::RunFinished {
+                items: 4,
+                bytes: 400,
+                errors: 0,
+                elapsed_ms: 8000,
+                high: 0,
+                medium: 0,
+                low: 0,
+                info: 0,
+                report_dir: "out/reports/R".into(),
+                log_dir: "out/logs/R".into(),
+                cancelled: false,
+            }))
+            .unwrap();
+            app.drain();
+            assert!(app.state.is_running() && !app.state.can_start() && app.rx.is_some());
+            if delivered {
+                tx.send(Msg::Done(Ok(RunSummary::default()))).unwrap();
+            }
+            drop(tx);
+            app.drain();
+            assert!(!app.state.is_running() && app.rx.is_none());
+            assert_eq!(
+                matches!(app.state.phase, crate::state::Phase::Failed(_)),
+                !delivered
+            );
+        }
+    }
+
+    #[test]
+    fn regression_window_drop_idle_and_running() {
+        #[derive(Debug)]
+        struct DropFile(PathBuf);
+        impl egui::DroppedFile for DropFile {
+            fn path(&self) -> &std::path::Path {
+                &self.0
+            }
+
+            fn bytes(&self) -> Result<Vec<u8>, String> {
+                unreachable!("evidence drops use only the path")
+            }
+        }
+
+        for lang in ["en", "es", "fr"] {
+            let mut app = HashInvApp::new();
+            app.state.ui_lang = lang.into();
+            let ctx = egui::Context::default();
+            let drop_file = |app: &mut HashInvApp, path: &str| {
+                let raw = egui::RawInput {
+                    dropped_files: vec![std::sync::Arc::new(DropFile(path.into()))],
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(raw, |ui| app.draw(ui));
+                out.textures_delta.clear();
+            };
+            drop_file(&mut app, "idle.jpg");
+            assert_eq!(app.state.inputs, [PathBuf::from("idle.jpg")]);
+            app.state.phase = crate::state::Phase::Running;
+            drop_file(&mut app, "running.jpg");
+            assert_eq!(app.state.inputs, [PathBuf::from("idle.jpg")]);
+            let message = app.state.catalog().ui("drop_ignored_running");
+            assert_ne!(message, "drop_ignored_running");
+            assert_eq!(app.notice.as_ref(), Some(&message));
+            // The refusal disappears with the run, also when the language changed meanwhile.
+            app.state.ui_lang = if lang == "en" { "fr" } else { "en" }.into();
+            let (tx, rx) = channel();
+            app.rx = Some(rx);
+            tx.send(Msg::Done(Err("stopped".into()))).unwrap();
+            app.drain();
+            assert_eq!(app.notice, None);
+        }
+    }
 
     fn launch(args: &[&str]) -> HashInvApp {
         HashInvApp::from_launch(parse_launch_args(args.iter().map(std::ffi::OsString::from)))

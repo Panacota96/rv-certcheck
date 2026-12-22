@@ -405,11 +405,16 @@ impl GuiState {
         Ok(())
     }
 
-    pub fn add_input(&mut self, p: PathBuf) {
+    /// Returns false only when a running review blocks input changes.
+    pub fn add_input(&mut self, p: PathBuf) -> bool {
+        if self.is_running() {
+            return false;
+        }
         if !self.inputs.contains(&p) {
             self.note("ui_input_added", json!({"path": p.display().to_string()}));
             self.inputs.push(p);
         }
+        true
     }
 
     pub fn add_typed_path(&mut self) {

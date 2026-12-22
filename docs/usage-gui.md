@@ -59,7 +59,7 @@ flowchart TD
 | **3. Hash algorithms** | Tick one or two; when two are ticked the others are disabled, and the last one cannot be unticked. |
 | **4. Reports** | Report language (one or all three), output folder (locked to the case folder when one is set), examiner, case ID. |
 | **5. Trust** | Custody form (Colombia / France), trusted timestamp (TSA address editable), report-signing certificate and its password. |
-| **Start review / Cancel** | During a run the settings are locked and the button becomes *Cancel*. Progress by bytes, files done / total, elapsed time and estimated time remaining. |
+| **Start review / Cancel** | During a run the settings are locked and the button becomes *Cancel*. Progress by bytes, files done / total, elapsed time and estimated time remaining. Files dropped on the window during a run are ignored and a notice is shown. |
 | **Results** | One row per item: number, file, kind (certificate, crl, ocsp_response, timestamp_token, pkcs12, private_key, csr, or the inventory type), status badge (ok / attention / problem) and the finding codes, after the cross-item stage. *Open report* opens the statistics page; *Open log folder* the run's logs. |
 | **Chain view** | Click a row. Each chain is drawn from the leaf (top) to its anchor, with the overall verdict (VALID / UNTRUSTED / INVALID), the date and how it was chosen, and the purpose. Each node shows its subject, a badge (ok, error, incomplete, plus *anchor* for the trusted certificate), OpenSSL's code and reason at that depth, its revocation status and any trust-list match. Click a node to see its parsed fields on the right; the item's `certificate.txt` (the OpenSSL text dump) is below them. A timestamp token also shows its TSA's chain. |
 
