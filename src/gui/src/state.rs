@@ -859,6 +859,11 @@ impl GuiState {
                     eta_ms: *eta_ms,
                 };
             }
+            Event::InputSkipped { count, examples } => {
+                let label = self.catalog().label("input_skipped");
+                self.warnings
+                    .push(format!("{label}: {count} — {}", examples.join(", ")));
+            }
             Event::Error { path, message } => {
                 self.warnings
                     .push(format!("{}: {}", path.as_deref().unwrap_or("-"), message))

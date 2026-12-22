@@ -39,6 +39,8 @@ flowchart LR
 
 ## Analizar
 
+Al explorar carpetas se omiten los enlaces simbólicos, las uniones de Windows y otras entradas especiales. El aviso y el informe indican la cantidad. Cada registro `input_entry_skipped` incluye la ruta y el tipo. Revisa esas rutas para comprobar la cobertura del análisis.
+
 ![Pestaña Analizar: la muestra evaluada el 2026-06-01, vista de la cadena de leaf-revoked.crt](images/gui-analyze.png)
 
 ```mermaid
@@ -65,6 +67,8 @@ flowchart TD
 | **Vista de la cadena** | Haga clic en una fila. Cada cadena se dibuja desde la hoja (arriba) hasta su ancla, con el veredicto global de la cadena (VALID / UNTRUSTED / INVALID), la fecha y cómo se eligió, y el propósito. Cada nodo muestra su sujeto, un distintivo (ok, error, incomplete, más *anchor* para el certificado de confianza), el código y el motivo de OpenSSL a esa profundidad, su estado de revocación y cualquier coincidencia con una lista de confianza. Haga clic en un nodo para ver sus campos analizados a la derecha; el `certificate.txt` del elemento (el volcado de texto de OpenSSL) está debajo. Un token de sello de tiempo muestra también la cadena de su TSA. |
 
 ## Crear
+
+Abrir una CA borra la verificación anterior, incluso si falla la apertura. Vuelve a verificar tras importar, emitir, revocar o generar una CRL. Si el proceso se interrumpe, la ejecución falla y su carpeta queda incompleta. Si falla el registro de auditoría, el cálculo de un hash o la escritura de un informe durante la creación, el comando devuelve un error. Revisa los archivos indicados antes de repetir la operación. Los certificados y las CRL ya creados se conservan.
 
 ![Pestaña Crear: la carpeta de la CA emisora con su lista de emitidos, y el asistente Emitir](images/gui-create.png)
 

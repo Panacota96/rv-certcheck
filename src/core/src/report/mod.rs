@@ -65,6 +65,8 @@ pub struct RunInfo {
     pub timestamp: Value,
     /// Set when the run works in a shared case folder (`--case-dir`).
     pub case: Option<CaseInfo>,
+    /// Number of skipped folder entries recorded in the audit log.
+    pub skipped: u64,
     /// Run-level notes worded in the limitations catalogue, printed after [`LIMITATIONS`]
     /// (`rv_certcheck_certs::codes::CONDITIONAL_LIMITATIONS`).
     pub extra_limitations: Vec<&'static str>,
@@ -255,6 +257,14 @@ fn base(c: &Catalog, run: &RunInfo) -> serde_json::Map<String, Value> {
                 .collect::<Vec<_>>()
         ),
     );
+    if run.skipped > 0
+        && let Some(Value::Array(notes)) = m.get_mut("limitations")
+    {
+        notes.insert(
+            0,
+            json!(format!("{}: {}", c.label("input_skipped"), run.skipped)),
+        );
+    }
     m.insert("brand".into(), c.brand().clone());
     m.insert("logo_svg".into(), json!(LOGO_SVG));
     m.insert(
@@ -508,6 +518,7 @@ pub fn statistics_json(
         "case": run.case.as_ref().map(|c| c.to_json()),
         "items": items.iter().map(|it| json!({"index": it.index, "evidence_id": it.evidence_id, "path": it.path.display().to_string(), "size": it.size, "status": it.status(),
               "findings": it.findings.iter().map(|f| f.code.clone()).collect::<Vec<_>>(), "report_folder": format!("items/{}", it.folder())})).collect::<Vec<_>>(),
+        "input_entries_skipped": run.skipped,
         "limitations": run_limitations(run),
         "audit": {"head": audit.head, "entries": audit.entries, "log_dir": audit.log_dir},
         "timestamp": if run.timestamp.is_object() { run.timestamp.clone() } else { json!({"status": "off"}) },

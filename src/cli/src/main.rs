@@ -792,6 +792,10 @@ fn analyze(a: AnalyzeArgs) -> u8 {
     // A closed stdout (e.g. `| head`) must never abort a forensic run half-way: stop printing, keep working.
     let mut stdout_open = true;
     let mut sink = |e: &Event| {
+        if let Event::InputSkipped { count, examples } = e {
+            let label = rv_certcheck_core::i18n::catalog(&cfg.langs[0]).label("input_skipped");
+            eprintln!("{label}: {count} — {}", examples.join(", "));
+        }
         if jsonl && stdout_open {
             let mut out = std::io::stdout().lock();
             stdout_open = writeln!(out, "{}", serde_json::to_string(e).unwrap_or_default())

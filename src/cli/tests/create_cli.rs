@@ -858,6 +858,23 @@ fn verify_code(dir: &Path) -> Option<i32> {
 /// A creation run's own reports (report_written) are re-hashed by verify-log; the files it wrote at paths the
 /// operator chose (file_written: key, certificate, CA files) are listed as not re-hashed.
 #[test]
+fn a_report_that_cannot_be_written_fails_the_command_and_names_the_files() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir(d.path().join("runs")).unwrap();
+    std::fs::write(d.path().join("runs/reports"), "in the way").unwrap();
+    let o = bin(d.path())
+        .env("RV_KEY_PASSWORD", ROOT_PW)
+        .args(["pki", "init-root", "--ca", "root", "--ca-id", "root-test"])
+        .args(["--subject", "O=Rakvor,CN=Report Root (test)"])
+        .args(["--key-type", "p-256", "--out", "runs"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(1), "{err}");
+    assert!(err.contains("ca.crt"), "{err}");
+}
+
+#[test]
 fn creation_run_reports_are_rehashed_by_verify_log() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path();

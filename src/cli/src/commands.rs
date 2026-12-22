@@ -8,13 +8,13 @@
 //! variable is unset and stdin is a terminal. They are never accepted as command-line values.
 
 use clap::{Args, Subcommand};
-use rv_certcheck_core::audit::AuditLog;
 use rv_certcheck_core::certs::{
     self, CertError, CrlRequest, CsrRequest, ErrorKind, GeneralName, ImportCaRequest,
     InitRootRequest, IssueProfile, IssueRequest, IssuedRecord, KeyLocation, KeySpec, KeyTarget,
     KeyUnlock, LabSetSpec, OcspSignRequest, RevokeRequest, Secret, SubjectSpec, TrustListKind,
 };
-use rv_certcheck_core::{HashAlgo, TOOL_NAME, TOOL_VERSION, hash::hash_bytes};
+use rv_certcheck_core::creation::CreationRun as CoreRun;
+use rv_certcheck_core::{HashAlgo, hash::hash_bytes};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -308,214 +308,93 @@ fn parse_profile(s: &str) -> Result<IssueProfile, String> {
 // ------------------------------------------------------------------------------------------------------------
 
 struct CreationRun {
-    log: AuditLog,
-    run_id: String,
-    log_dir: PathBuf,
-    report_dir: PathBuf,
-    command: String,
+    inner: CoreRun,
     json: bool,
-    files: Vec<Value>,
 }
-
-fn run_id() -> String {
-    let seed = format!(
-        "{:?}-{}-{}",
-        std::time::SystemTime::now(),
-        std::process::id(),
-        rv_certcheck_core::env::hostname()
-    );
-    format!(
-        "{}-{}",
-        rv_certcheck_core::time::utc_compact(),
-        &hash_bytes(seed.as_bytes(), HashAlgo::Sha256)[..6]
-    )
+impl std::ops::Deref for CreationRun {
+    type Target = CoreRun;
+    fn deref(&self) -> &CoreRun {
+        &self.inner
+    }
 }
-
-fn sha256_file(p: &Path) -> Option<String> {
-    std::fs::read(p)
-        .ok()
-        .map(|b| hash_bytes(&b, HashAlgo::Sha256))
+impl std::ops::DerefMut for CreationRun {
+    fn deref_mut(&mut self) -> &mut CoreRun {
+        &mut self.inner
+    }
 }
-
 impl CreationRun {
-    fn start(r: &RunArgs, command: &str, params: Value) -> Result<CreationRun, u8> {
-        let id = run_id();
-        let log_dir = r.out.join("logs").join(&id);
-        let report_dir = r.out.join("reports").join(&id);
+    fn start(r: &RunArgs, command: &str, params: Value) -> Result<Self, u8> {
         let actor = r
             .actor
             .clone()
             .unwrap_or_else(rv_certcheck_core::env::os_user);
-        let fail = |e: std::io::Error| {
+        let inner = CoreRun::start(
+            &r.out,
+            &actor,
+            "cli",
+            command,
+            params,
+            &[],
+            &std::env::args().collect::<Vec<_>>(),
+        )
+        .map_err(|e| {
             eprintln!("error: cannot write the run under {}: {e}", r.out.display());
             EXIT_ERROR
-        };
-        let mut log = AuditLog::create(&log_dir, &id, &actor).map_err(fail)?;
-        log.record(
-            "run_started",
-            None,
-            json!({"tool": TOOL_NAME, "version": TOOL_VERSION, "frontend": "cli", "command": command,
-                   "parameters": params, "openssl": certs::openssl_version()}),
-        )
-        .map_err(fail)?;
-        let env = rv_certcheck_core::env::describe(
-            TOOL_NAME,
-            TOOL_VERSION,
-            "cli",
-            &std::env::args().collect::<Vec<_>>(),
-        );
-        let env_bytes = serde_json::to_vec_pretty(&env).unwrap_or_default();
-        std::fs::write(log_dir.join("environment.json"), &env_bytes).map_err(fail)?;
-        log.record(
-            "environment_recorded",
-            Some("environment.json"),
-            json!({"sha256": hash_bytes(&env_bytes, HashAlgo::Sha256)}),
-        )
-        .map_err(fail)?;
-        Ok(CreationRun {
-            log,
-            run_id: id,
-            log_dir,
-            report_dir,
-            command: command.into(),
+        })?;
+        Ok(Self {
+            inner,
             json: r.json,
-            files: vec![],
         })
     }
-
-    fn actor(&self) -> String {
-        // The actor of the run is the one recorded in audit.jsonl.
-        let t = std::fs::read_to_string(self.log_dir.join("audit.jsonl")).unwrap_or_default();
-        t.lines()
-            .next()
-            .and_then(|l| serde_json::from_str::<Value>(l).ok())
-            .and_then(|v| v["actor"].as_str().map(String::from))
-            .unwrap_or_else(rv_certcheck_core::env::os_user)
-    }
-
-    fn record(&mut self, action: &str, item: Option<&str>, details: Value) {
-        if let Err(e) = self.log.record(action, item, details) {
-            eprintln!("warning: audit log: {e}");
+    fn fail(self, e: &CertError) -> u8 {
+        let o = self.inner.fail(e);
+        if let Some(error) = o.error {
+            eprintln!("error: {error}");
         }
+        eprintln!("  logs: {}", o.log_dir.display());
+        o.exit_code
     }
-
-    /// Records a file the operation wrote (path and SHA-256).
-    fn file(&mut self, role: &str, p: &Path) {
-        if let Some(h) = sha256_file(p) {
-            let v = json!({"role": role, "path": p.display().to_string(), "sha256": h});
-            self.record("file_written", Some(&p.display().to_string()), v.clone());
-            self.files.push(v);
+    fn finish(
+        self,
+        result: impl serde::Serialize,
+        summary: Vec<String>,
+        notice: &str,
+        code: u8,
+    ) -> u8 {
+        let o = self.inner.finish(result, summary, notice, code);
+        if let Some(error) = &o.error {
+            eprintln!("error: {error}");
         }
-    }
-
-    /// Records the issued.jsonl record an operation appended (links the two hash chains).
-    fn issued(&mut self, ca: &Path, rec: &IssuedRecord) {
-        self.record(
-            "ca_log_appended",
-            Some(&ca.join("issued.jsonl").display().to_string()),
-            json!({"ca_id": rec.ca_id, "seq": rec.seq, "action": rec.action, "entry_hash": rec.entry_hash,
-                   "serial": rec.serial_hex, "cert_sha256": rec.cert_sha256}),
-        );
-    }
-
-    fn fail(mut self, e: &CertError) -> u8 {
-        let code = match e.kind {
-            ErrorKind::InvalidInput => EXIT_USAGE,
-            ErrorKind::Policy => EXIT_REFUSED,
-            _ => EXIT_ERROR,
-        };
-        self.record(
-            "operation_failed",
-            None,
-            json!({"kind": e.kind, "error": e.message}),
-        );
-        self.record(
-            "run_finished",
-            None,
-            json!({"status": "error", "exit_code": code}),
-        );
-        eprintln!("error: {}", e.message);
-        eprintln!("  logs: {}", self.log_dir.display());
-        code
-    }
-
-    /// Writes report.json / report.txt, closes the log and prints the summary (or the JSON result).
-    fn finish(mut self, result: Value, summary: Vec<String>, notice: &str, code: u8) -> u8 {
-        let report = json!({
-            "schema": "rakvor.certcheck-creation-report/1",
-            "tool": TOOL_NAME, "version": TOOL_VERSION, "run_id": self.run_id, "command": self.command,
-            "result": result, "files": self.files, "notice": notice,
-        });
-        let mut text = format!(
-            "RV CertCheck {TOOL_VERSION}: {cmd}\nRun {id}\n\n{body}\n\nFiles:\n{files}\n\n{notice}\n",
-            cmd = self.command,
-            id = self.run_id,
-            body = summary.join("\n"),
-            files = if self.files.is_empty() {
-                "  (none)".into()
+        let print = || -> std::io::Result<()> {
+            let mut out = std::io::stdout().lock();
+            if self.json {
+                serde_json::to_writer_pretty(&mut out, &o.result)?;
+                writeln!(out)?;
             } else {
-                self.files
-                    .iter()
-                    .map(|f| {
-                        format!(
-                            "  {}  {}  ({})",
-                            f["sha256"].as_str().unwrap_or(""),
-                            f["path"].as_str().unwrap_or(""),
-                            f["role"].as_str().unwrap_or("")
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            },
-        );
-        text.push_str(&format!(
-            "\nAudit log: {}\n",
-            self.log_dir.join("audit.jsonl").display()
-        ));
-        let _ = std::fs::create_dir_all(&self.report_dir);
-        for (name, bytes) in [
-            (
-                "report.json",
-                serde_json::to_vec_pretty(&report).unwrap_or_default(),
-            ),
-            ("report.txt", text.clone().into_bytes()),
-        ] {
-            let p = self.report_dir.join(name);
-            if std::fs::write(&p, &bytes).is_ok() {
-                self.record(
-                    "report_written",
-                    Some(name),
-                    json!({"sha256": hash_bytes(&bytes, HashAlgo::Sha256)}),
-                );
+                for line in &o.summary {
+                    writeln!(out, "{line}")?;
+                }
+                if o.report_dir.join("report.txt").is_file() {
+                    writeln!(
+                        out,
+                        "  report: {}",
+                        o.report_dir.join("report.txt").display()
+                    )?;
+                }
+                writeln!(out, "  logs:   {}", o.log_dir.display())?;
             }
+            out.flush()
+        };
+        // A closed pipe (`| head`) does not change the result of a run that is already recorded.
+        if let Err(e) = print()
+            && e.kind() != std::io::ErrorKind::BrokenPipe
+        {
+            eprintln!("error: stdout: {e}");
+            return EXIT_ERROR;
         }
-        self.record(
-            "run_finished",
-            None,
-            json!({"status": if code == EXIT_OK { "ok" } else { "findings" }, "exit_code": code}),
-        );
-        let mut out = std::io::stdout().lock();
-        if self.json {
-            let _ = writeln!(
-                out,
-                "{}",
-                serde_json::to_string_pretty(&result).unwrap_or_default()
-            );
-        } else {
-            for l in &summary {
-                let _ = writeln!(out, "{l}");
-            }
-            let _ = writeln!(
-                out,
-                "  report: {}",
-                self.report_dir.join("report.txt").display()
-            );
-            let _ = writeln!(out, "  logs:   {}", self.log_dir.display());
-        }
-        code
+        o.exit_code
     }
 }
-
 fn usage(msg: &str) -> u8 {
     eprintln!("error: {msg}");
     EXIT_USAGE
@@ -999,12 +878,7 @@ pub fn pki(c: PkiCommand) -> u8 {
                         r.file("encrypted CA key", &resolve(&ca, path));
                     }
                     let s = ca_summary("Root CA created.", &f, &ca);
-                    r.finish(
-                        serde_json::to_value(&f).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        EXIT_OK,
-                    )
+                    r.finish(f, s, &internal_notice(), EXIT_OK)
                 }
             }
         }
@@ -1077,12 +951,7 @@ pub fn pki(c: PkiCommand) -> u8 {
                             .collect::<Vec<_>>()
                             .join(", ")
                     ));
-                    r.finish(
-                        serde_json::to_value(&f).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        EXIT_OK,
-                    )
+                    r.finish(f, s, &internal_notice(), EXIT_OK)
                 }
             }
         }
@@ -1224,12 +1093,7 @@ pub fn pki(c: PkiCommand) -> u8 {
                             p.display()
                         ));
                     }
-                    r.finish(
-                        serde_json::to_value(&res).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        EXIT_OK,
-                    )
+                    r.finish(res, s, &internal_notice(), EXIT_OK)
                 }
             }
         }
@@ -1276,12 +1140,7 @@ pub fn pki(c: PkiCommand) -> u8 {
                             rec.revoked_at.clone().unwrap_or_default()
                         ),
                     ];
-                    r.finish(
-                        serde_json::to_value(&rec).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        EXIT_OK,
-                    )
+                    r.finish(rec, s, &internal_notice(), EXIT_OK)
                 }
             }
         }
@@ -1337,12 +1196,7 @@ pub fn pki(c: PkiCommand) -> u8 {
                         format!("  file:        {}", res.path.display()),
                         format!("  sha256:      {}", res.sha256),
                     ];
-                    r.finish(
-                        serde_json::to_value(&res).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        EXIT_OK,
-                    )
+                    r.finish(res, s, &internal_notice(), EXIT_OK)
                 }
             }
         }
@@ -1376,7 +1230,10 @@ pub fn pki(c: PkiCommand) -> u8 {
             }) {
                 Err(e) => r.fail(&e),
                 Ok(res) => {
-                    let status = serde_json::to_value(&res.status).unwrap_or_default();
+                    let Ok(status) = serde_json::to_value(&res.status) else {
+                        r.file("OCSP response", &res.path);
+                        return r.fail(&CertError::new(ErrorKind::Io, "OCSP (JSON)"));
+                    };
                     r.record(
                         "ocsp_signed",
                         res.record.serial_hex.as_deref(),
@@ -1397,12 +1254,7 @@ pub fn pki(c: PkiCommand) -> u8 {
                         format!("  file:        {}", res.path.display()),
                         format!("  sha256:      {}", res.sha256),
                     ];
-                    r.finish(
-                        serde_json::to_value(&res).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        EXIT_OK,
-                    )
+                    r.finish(res, s, &internal_notice(), EXIT_OK)
                 }
             }
         }
@@ -1703,7 +1555,7 @@ pub fn csr(c: CsrCommand) -> u8 {
                     s.extend(csr_lines(&res.csr));
                     s.push(format!("  file:        {}", res.csr_path.display()));
                     s.push(format!("  key:         {}", key_text(&res.key)));
-                    r.finish(serde_json::to_value(&res).unwrap_or_default(), s,
+                    r.finish(res, s,
                         "A CSR only asks; the CA that signs it decides what the certificate is (a public, qualified or Rakvor CA).", EXIT_OK)
                 }
             }
@@ -1734,7 +1586,7 @@ pub fn csr(c: CsrCommand) -> u8 {
                     } else {
                         EXIT_REFUSED
                     };
-                    r.finish(serde_json::to_value(&info).unwrap_or_default(), s, "", code)
+                    r.finish(info, s, "", code)
                 }
             }
         }
@@ -1850,12 +1702,7 @@ pub fn lab(c: LabCommand) -> u8 {
                             c.expected_codes.join(", ")
                         ));
                     }
-                    r.finish(
-                        serde_json::to_value(&m).unwrap_or_default(),
-                        s,
-                        LAB_NOTICE,
-                        EXIT_OK,
-                    )
+                    r.finish(m, s, LAB_NOTICE, EXIT_OK)
                 }
             }
         }
@@ -1965,7 +1812,7 @@ pub fn keys(c: KeysCommand) -> u8 {
                         format!("  certificate: {}", m.cert_sha256),
                     ];
                     let code = if m.matches { EXIT_OK } else { EXIT_REFUSED };
-                    r.finish(serde_json::to_value(&m).unwrap_or_default(), s, "", code)
+                    r.finish(m, s, "", code)
                 }
             }
         }
@@ -2086,12 +1933,7 @@ pub fn tokens(c: TokensCommand) -> u8 {
                     ));
                 }
             }
-            r.finish(
-                serde_json::to_value(&list).unwrap_or_default(),
-                s,
-                "",
-                EXIT_OK,
-            )
+            r.finish(list, s, "", EXIT_OK)
         }
     }
 }
@@ -2247,12 +2089,7 @@ pub fn trust_list(c: TrustListCommand) -> u8 {
                         ),
                         format!("  use with:    --anchor tl:{}@{}", snap.list, snap.id),
                     ];
-                    r.finish(
-                        serde_json::to_value(&snap).unwrap_or_default(),
-                        s,
-                        TRUST_LIST_NOTICE,
-                        EXIT_OK,
-                    )
+                    r.finish(snap, s, TRUST_LIST_NOTICE, EXIT_OK)
                 }
             }
         }
@@ -2277,12 +2114,7 @@ pub fn trust_list(c: TrustListCommand) -> u8 {
                             x.id, x.fetched_utc, x.services, x.entries, x.source
                         ));
                     }
-                    r.finish(
-                        serde_json::to_value(&all).unwrap_or_default(),
-                        s,
-                        TRUST_LIST_NOTICE,
-                        EXIT_OK,
-                    )
+                    r.finish(all, s, TRUST_LIST_NOTICE, EXIT_OK)
                 }
             }
         }
@@ -2331,12 +2163,7 @@ pub fn trust_list(c: TrustListCommand) -> u8 {
                             ));
                         }
                     }
-                    r.finish(
-                        serde_json::to_value(&snap).unwrap_or_default(),
-                        s,
-                        TRUST_LIST_NOTICE,
-                        EXIT_OK,
-                    )
+                    r.finish(snap, s, TRUST_LIST_NOTICE, EXIT_OK)
                 }
             }
         }

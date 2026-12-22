@@ -1,6 +1,8 @@
 {
   "lang": "en",
   "labels": {
+    "worker_interrupted": "Worker stopped unexpectedly. The run folder is incomplete.",
+    "input_skipped": "Warning — entries skipped (see audit log)",
     "title_statistics": "Run statistics report",
     "title_technical": "Technical review",
     "title_summary": "Customer summary",
@@ -980,7 +982,7 @@
           "validation": ""
         },
         "warnings": {
-          "meaning": "Shows the warnings collected during analysis.",
+          "meaning": "Shows the warnings collected during analysis. Folder scans count skipped links and special entries here. See input_entry_skipped in the audit log for every path.",
           "input": "Click the heading when warnings are present.",
           "required": "button",
           "default": "",
@@ -1093,7 +1095,7 @@
           "validation": ""
         },
         "verify_ca": {
-          "meaning": "Checks the CA's issuance log hash chain and the recorded files it covers. The result describes these checks only.",
+          "meaning": "Checks the CA's issuance log hash chain and the recorded files it covers. The result describes these checks only. Opening or changing the CA clears the result. Verify again after each change.",
           "input": "Click with a CA path and a Runs folder. Disabled while an operation is running.",
           "required": "button",
           "default": "",

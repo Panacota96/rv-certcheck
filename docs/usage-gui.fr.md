@@ -40,6 +40,8 @@ flowchart LR
 
 ## Analyser
 
+L’analyse des dossiers ignore les liens symboliques, les jonctions Windows et les autres entrées spéciales. Le message et le rapport indiquent leur nombre. Chaque entrée `input_entry_skipped` du journal donne le chemin et le type. Vérifiez ces chemins pour connaître la couverture de l’analyse.
+
 ![Onglet Analyser : l'exemple évalué au 2026-06-01, vue de la chaîne de leaf-revoked.crt](images/gui-analyze.png)
 
 ```mermaid
@@ -66,6 +68,8 @@ flowchart TD
 | **Vue de la chaîne** | Cliquez sur une ligne. Chaque chaîne est dessinée de la feuille (en haut) jusqu'à son ancre, avec l'état global de la chaîne (VALID / UNTRUSTED / INVALID), la date et la façon dont elle a été choisie, et l'usage. Chaque nœud affiche son sujet, une pastille (ok, error, incomplete, plus *anchor* pour le certificat de confiance), le code et la raison d'OpenSSL à cette profondeur, son état de révocation et toute correspondance avec une liste de confiance. Cliquez sur un nœud pour voir ses champs analysés à droite ; le `certificate.txt` de l'élément (le vidage texte d'OpenSSL) est en dessous. Un jeton d'horodatage montre aussi la chaîne de sa TSA. |
 
 ## Créer
+
+L’ouverture d’une AC efface la vérification précédente, même en cas d’échec. Vérifiez à nouveau après une importation, une émission, une révocation ou la génération d’une CRL. En cas d’interruption du traitement, l’exécution échoue et son dossier reste incomplet. Si la journalisation, le calcul d’une empreinte ou l’écriture du rapport échoue pendant la création, la commande renvoie une erreur. Vérifiez les fichiers indiqués avant de réessayer. Les certificats et les CRL déjà créés restent sur disque.
 
 ![Onglet Créer : le dossier de l'AC émettrice avec sa liste des émis, et l'assistant Émettre](images/gui-create.png)
 

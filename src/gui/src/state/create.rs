@@ -562,6 +562,7 @@ pub struct OpResult {
     /// CA folder to show after the operation.
     pub ca: Option<PathBuf>,
     pub ca_view: Option<Result<CaView, String>>,
+    pub verified_dir: Option<PathBuf>,
     pub verify: Option<Result<usize, String>>,
     pub tokens: Option<Vec<TokenInfo>>,
     /// Folder of the files produced (Open folder).
@@ -637,6 +638,9 @@ pub fn execute(op: PreparedOp) -> OpResult {
         }
     };
     let mut res = OpResult::default();
+    if let OpKind::Verify(dir) = &kind {
+        res.verified_dir = Some(dir.clone());
+    }
     let fail = |r: CreationRun, e: &CertError| r.fail(e);
     res.outcome = match kind {
         OpKind::Show(ca) => match certs::pki::open(&ca) {
@@ -683,12 +687,16 @@ pub fn execute(op: PreparedOp) -> OpResult {
                 if e.kind == certs::ErrorKind::Policy {
                     r.finish(
                         json!({"verified": false, "error": e.message}),
-                        vec![format!("FAILED: {}", e.message)],
+                        vec![
+                            format!("FAILED: {}", e.message),
+                            format!("  folder:      {}", ca.display()),
+                        ],
                         &internal_notice(),
                         3,
                     )
                 } else {
-                    fail(r, &e)
+                    let message = format!("{}: {}", ca.display(), e.message);
+                    fail(r, &CertError::new(e.kind, message))
                 }
             }
             Ok(f) => {
@@ -697,10 +705,13 @@ pub fn execute(op: PreparedOp) -> OpResult {
                 res.verify = Some(Ok(n));
                 r.finish(
                     json!({"verified": true, "records": n, "ca_id": f.ca_id}),
-                    vec![format!(
-                        "OK: CA {} — issued.jsonl chain intact ({n} records), certs/ca.crt and every recorded file match.",
-                        f.ca_id
-                    )],
+                    vec![
+                        format!(
+                            "OK: CA {} — issued.jsonl chain intact ({n} records), certs/ca.crt and every recorded file match.",
+                            f.ca_id
+                        ),
+                        format!("  folder:      {}", ca.display()),
+                    ],
                     &internal_notice(),
                     0,
                 )
@@ -728,9 +739,9 @@ pub fn execute(op: PreparedOp) -> OpResult {
                         }
                     ));
                 }
-                let v = serde_json::to_value(&list).unwrap_or_default();
+                let outcome = r.finish(&list, s, "", 0);
                 res.tokens = Some(list);
-                r.finish(v, s, "", 0)
+                outcome
             }
         },
         OpKind::InitRoot(mut req) => {
@@ -752,12 +763,7 @@ pub fn execute(op: PreparedOp) -> OpResult {
                     let s = ca_summary("Root CA created.", &f, &ca);
                     res.ca = Some(ca.clone());
                     res.folder = Some(ca);
-                    r.finish(
-                        serde_json::to_value(&f).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        0,
-                    )
+                    r.finish(f, s, &internal_notice(), 0)
                 }
             }
         }
@@ -790,12 +796,7 @@ pub fn execute(op: PreparedOp) -> OpResult {
                     ));
                     res.ca = Some(ca.clone());
                     res.folder = Some(ca);
-                    r.finish(
-                        serde_json::to_value(&f).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        0,
-                    )
+                    r.finish(f, s, &internal_notice(), 0)
                 }
             }
         }
@@ -849,12 +850,7 @@ pub fn execute(op: PreparedOp) -> OpResult {
                     }
                     res.folder = out.cert_path.parent().map(Path::to_path_buf);
                     res.ca = Some(ca);
-                    r.finish(
-                        serde_json::to_value(&out).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        0,
-                    )
+                    r.finish(out, s, &internal_notice(), 0)
                 }
             }
         }
@@ -878,12 +874,7 @@ pub fn execute(op: PreparedOp) -> OpResult {
                     ];
                     res.ca = Some(ca.clone());
                     res.folder = Some(ca);
-                    r.finish(
-                        serde_json::to_value(&rec).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        0,
-                    )
+                    r.finish(rec, s, &internal_notice(), 0)
                 }
             }
         }
@@ -909,12 +900,7 @@ pub fn execute(op: PreparedOp) -> OpResult {
                     ];
                     res.ca = Some(ca);
                     res.folder = out.path.parent().map(Path::to_path_buf);
-                    r.finish(
-                        serde_json::to_value(&out).unwrap_or_default(),
-                        s,
-                        &internal_notice(),
-                        0,
-                    )
+                    r.finish(out, s, &internal_notice(), 0)
                 }
             }
         }
@@ -934,7 +920,7 @@ pub fn execute(op: PreparedOp) -> OpResult {
                     format!("  key:         {}", key_text(&out.key)),
                 ];
                 res.folder = out.csr_path.parent().map(Path::to_path_buf);
-                r.finish(serde_json::to_value(&out).unwrap_or_default(), s,
+                r.finish(out, s,
                     "A CSR only asks; the CA that signs it decides what the certificate is (a public, qualified or Rakvor CA).", 0)
             }
         },
@@ -966,12 +952,7 @@ pub fn execute(op: PreparedOp) -> OpResult {
                         ));
                     }
                     res.folder = Some(dir);
-                    r.finish(
-                        serde_json::to_value(&m).unwrap_or_default(),
-                        s,
-                        LAB_NOTICE,
-                        0,
-                    )
+                    r.finish(m, s, LAB_NOTICE, 0)
                 }
             }
         }
@@ -1075,6 +1056,7 @@ impl CreateState {
         actor: &str,
         c: &Catalog,
     ) -> Result<PreparedOp, String> {
+        self.verify = None;
         let ca = self.ca_dir(c)?;
         self.check_out(c)?;
         self.wipe_all();
@@ -1093,6 +1075,7 @@ impl CreateState {
         actor: &str,
         c: &Catalog,
     ) -> Result<PreparedOp, String> {
+        self.verify = None;
         let ca = self.ca_dir(c)?;
         self.check_out(c)?;
         let params = json!({"ca": ca.display().to_string()});
@@ -1470,6 +1453,20 @@ impl CreateState {
     /// Applies an operation's result: outcome, CA folder view, verify result, tokens, Import pre-fill.
     pub fn finish(&mut self, r: OpResult) {
         self.busy = false;
+        if r.ca_view.is_some()
+            || r.ca.is_some()
+            || matches!(
+                r.outcome.command.as_str(),
+                "pki show"
+                    | "pki init-root"
+                    | "pki import"
+                    | "pki issue"
+                    | "pki revoke"
+                    | "pki crl"
+            )
+        {
+            self.verify = None;
+        }
         if let Some(v) = r.ca_view {
             match v {
                 Ok(v) => {
@@ -1493,7 +1490,17 @@ impl CreateState {
             }
         }
         if let Some(v) = r.verify {
-            self.verify = Some(v);
+            // A late result for another folder is not shown as the open CA's; its outcome names its own folder.
+            if r.verified_dir.as_ref().is_some_and(|p| {
+                p.as_path() == std::path::Path::new(&clean(&self.ca_entry))
+                    && self.ca.as_ref().is_none_or(|view| view.dir == *p)
+            }) {
+                // A check whose log or report could not be written is not shown as passed.
+                self.verify = Some(match (v, &r.outcome.error) {
+                    (Ok(_), Some(e)) => Err(e.clone()),
+                    (v, _) => v,
+                });
+            }
         }
         if let Some(t) = r.tokens {
             self.tokens = t;
@@ -1540,5 +1547,65 @@ impl CreateState {
             && self.issue.p12_again.is_empty()
             && self.crl.ca_secret.is_empty()
             && self.csr.key.secrets_empty()
+    }
+}
+
+#[test]
+fn sf_failed_open() {
+    let mut s = CreateState {
+        verify: Some(Ok(3)),
+        ..Default::default()
+    };
+    s.finish(OpResult {
+        ca_view: Some(Err("missing".into())),
+        ..Default::default()
+    });
+    assert!(s.verify.is_none());
+}
+
+#[test]
+fn sf_passed_check_with_failed_log_is_not_shown_as_passed() {
+    let mut s = CreateState {
+        ca_entry: "A".into(),
+        ..Default::default()
+    };
+    s.finish(OpResult {
+        verified_dir: Some("A".into()),
+        verify: Some(Ok(2)),
+        outcome: CreationOutcome {
+            error: Some("audit.jsonl: disk full".into()),
+            exit_code: 1,
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    assert!(matches!(s.verify, Some(Err(e)) if e.contains("disk full")));
+}
+
+#[test]
+fn sf_late_verify_and_changes() {
+    let mut s = CreateState {
+        ca_entry: "B".into(),
+        ..Default::default()
+    };
+    for dir in ["A", "B"] {
+        s.finish(OpResult {
+            verified_dir: Some(dir.into()),
+            verify: Some(Ok(2)),
+            ..Default::default()
+        });
+        assert_eq!(s.verify.is_some(), dir == "B");
+        assert!(s.last.take().is_some(), "the outcome is never dropped");
+    }
+    for cmd in ["pki import", "pki issue", "pki revoke", "pki crl"] {
+        s.verify = Some(Ok(2));
+        s.finish(OpResult {
+            outcome: CreationOutcome {
+                command: cmd.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        assert!(s.verify.is_none());
     }
 }

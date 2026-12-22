@@ -157,6 +157,8 @@ rv-certcheck describe --json
 
 ## 3. Lire les sorties
 
+L’analyse des dossiers ignore les liens symboliques, les jonctions Windows et les autres entrées spéciales. Le message et le rapport indiquent leur nombre. Chaque entrée `input_entry_skipped` du journal donne le chemin et le type. Vérifiez ces chemins pour connaître la couverture de l’analyse.
+
 ```mermaid
 flowchart TB
     CASE["&lt;CASE&gt;/"] --> CJ["case.json · case-log.jsonl"]
@@ -230,6 +232,8 @@ anglais).
 | `EVIDENCE_NOT_IN_CASE_REGISTRY` (moyenne) | Si le fichier aurait dû passer par l'entrée ; enregistrez-le (exécution d'entrée) s'il s'agit d'un nouvel élément | Que le fichier est altéré ou sans intérêt |
 
 ## 5. Travailler sans dossier de l'affaire, et les commandes de création
+
+Si la journalisation, le calcul d’une empreinte ou l’écriture du rapport échoue pendant la création, la commande renvoie une erreur. Vérifiez les fichiers indiqués avant de réessayer. Les certificats et les CRL déjà créés restent sur disque.
 
 La même commande fonctionne de façon autonome (sans registre ni journal de l'affaire) :
 

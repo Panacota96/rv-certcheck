@@ -151,6 +151,8 @@ rv-certcheck describe --json
 
 ## 3. Reading the outputs
 
+Folder scans skip symbolic links, Windows junctions and other special entries. The warning and report give the count. Each `input_entry_skipped` audit record gives the path and kind. Check those paths before concluding that the scan covered your evidence.
+
 ```mermaid
 flowchart TB
     CASE["&lt;CASE&gt;/"] --> CJ["case.json · case-log.jsonl"]
@@ -222,6 +224,8 @@ avoid in a report. Severities and full wording: [reports.md](reports.md#findings
 | `EVIDENCE_NOT_IN_CASE_REGISTRY` (medium) | Whether the file should have gone through intake; register it (intake run) if it is new evidence | That the file is altered or irrelevant |
 
 ## 5. Working without a case folder, and the creation commands
+
+If an audit, file hash or report write fails during creation, the command returns an error. Check the listed files before retrying. Certificates and CRLs already created remain on disk.
 
 The same command works standalone (no registry, no case log):
 

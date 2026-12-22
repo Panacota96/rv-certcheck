@@ -155,6 +155,8 @@ rv-certcheck describe --json
 
 ## 3. Leer las salidas
 
+Al explorar carpetas se omiten los enlaces simbólicos, las uniones de Windows y otras entradas especiales. El aviso y el informe indican la cantidad. Cada registro `input_entry_skipped` incluye la ruta y el tipo. Revisa esas rutas para comprobar la cobertura del análisis.
+
 ```mermaid
 flowchart TB
     CASE["&lt;CASE&gt;/"] --> CJ["case.json · case-log.jsonl"]
@@ -227,6 +229,8 @@ extralimitación que hay que evitar en un informe. Severidades y textos completo
 | `EVIDENCE_NOT_IN_CASE_REGISTRY` (medio) | Si el archivo debía haber pasado por la recepción; regístrelo (ejecución de recepción) si es evidencia nueva | Que el archivo está alterado o es irrelevante |
 
 ## 5. Trabajar sin carpeta del caso, y los comandos de creación
+
+Si falla el registro de auditoría, el cálculo de un hash o la escritura de un informe durante la creación, el comando devuelve un error. Revisa los archivos indicados antes de repetir la operación. Los certificados y las CRL ya creados se conservan.
 
 El mismo comando funciona de forma independiente (sin registro ni log del caso):
 

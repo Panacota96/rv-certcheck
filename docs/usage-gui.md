@@ -36,6 +36,8 @@ flowchart LR
 
 ## Analyze
 
+Folder scans skip symbolic links, Windows junctions and other special entries. The warning and report give the count. Each `input_entry_skipped` audit record gives the path and kind. Check those paths before concluding that the scan covered your evidence.
+
 ![Analyze tab: the sample judged at 2026-06-01, chain view of leaf-revoked.crt](images/gui-analyze.png)
 
 ```mermaid
@@ -62,6 +64,8 @@ flowchart TD
 | **Chain view** | Click a row. Each chain is drawn from the leaf (top) to its anchor, with the overall verdict (VALID / UNTRUSTED / INVALID), the date and how it was chosen, and the purpose. Each node shows its subject, a badge (ok, error, incomplete, plus *anchor* for the trusted certificate), OpenSSL's code and reason at that depth, its revocation status and any trust-list match. Click a node to see its parsed fields on the right; the item's `certificate.txt` (the OpenSSL text dump) is below them. A timestamp token also shows its TSA's chain. |
 
 ## Create
+
+Opening a CA clears the previous verification, even if opening fails. Verify again after import, issue, revocation or CRL generation. If a worker stops unexpectedly, the run fails and its folder is incomplete. If an audit, file hash or report write fails during creation, the command returns an error. Check the listed files before retrying. Certificates and CRLs already created remain on disk.
 
 ![Create tab: the issuing CA folder with its issued list, and the Issue wizard](images/gui-create.png)
 

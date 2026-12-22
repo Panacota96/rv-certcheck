@@ -1,6 +1,8 @@
 {
   "lang": "es",
   "labels": {
+    "worker_interrupted": "El proceso se interrumpió. La carpeta de la ejecución está incompleta.",
+    "input_skipped": "Aviso — entradas omitidas (ver registro de auditoría)",
     "title_statistics": "Informe estadístico de la ejecución",
     "title_technical": "Revisión técnica",
     "title_summary": "Resumen para el cliente",
@@ -980,7 +982,7 @@
           "validation": ""
         },
         "warnings": {
-          "meaning": "Muestra las advertencias recogidas durante la revisión.",
+          "meaning": "Muestra las advertencias recogidas durante la revisión. Aquí se cuentan los enlaces y las entradas especiales omitidos. Consulta cada ruta en input_entry_skipped en el registro de auditoría.",
           "input": "Pulsa el encabezado cuando haya advertencias.",
           "required": "button",
           "default": "",
@@ -1093,7 +1095,7 @@
           "validation": ""
         },
         "verify_ca": {
-          "meaning": "Comprueba la cadena de hashes del registro de emisión de la CA y los archivos registrados que cubre. El resultado se limita a estas comprobaciones.",
+          "meaning": "Comprueba la cadena de hashes del registro de emisión de la CA y los archivos registrados que cubre. El resultado se limita a estas comprobaciones. Al abrir o modificar la CA se borra el resultado. Vuelve a verificar tras cada cambio.",
           "input": "Pulsa tras indicar una carpeta de CA y otra para las ejecuciones. Se desactiva durante una operación.",
           "required": "button",
           "default": "",
