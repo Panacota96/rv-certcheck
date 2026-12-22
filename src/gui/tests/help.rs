@@ -24,11 +24,7 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn frame(
-    app: &mut HashInvApp,
-    ctx: &egui::Context,
-    events: Vec<egui::Event>,
-) -> Option<egui::Pos2> {
+fn frame(app: &mut HashInvApp, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
     let raw = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -41,12 +37,54 @@ fn frame(
     let mut out = ctx.run_ui(raw, |ui| app.draw(ui));
     // Nothing is rendered: drop the font textures on purpose.
     out.textures_delta.clear();
-    out.shapes.iter().find_map(|s| match &s.shape {
-        egui::Shape::Text(t) if t.galley.text() == "How to use" => {
-            Some(t.pos + t.galley.size() * 0.5)
+    out
+}
+
+fn text_position(shape: &egui::Shape, label: &str) -> Option<egui::Pos2> {
+    match shape {
+        egui::Shape::Text(text) if text.galley.text() == label => {
+            Some(text.galley.rect.translate(text.pos.to_vec2()).center())
         }
+        egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| text_position(s, label)),
         _ => None,
-    })
+    }
+}
+
+fn click_label(a: &mut HashInvApp, ctx: &egui::Context, output: &egui::FullOutput, label: &str) {
+    let pos = output
+        .shapes
+        .iter()
+        .rev()
+        .find_map(|shape| text_position(&shape.shape, label))
+        .expect("help control is visible");
+    let pointer = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    frame(a, ctx, vec![egui::Event::PointerMoved(pos)]);
+    frame(a, ctx, vec![pointer(true)]);
+    frame(a, ctx, vec![pointer(false)]);
+}
+
+#[test]
+fn switching_help_screens_is_audited_without_switching_the_form() {
+    let mut app = HashInvApp::new();
+    let ctx = egui::Context::default();
+    let out = frame(&mut app, &ctx, vec![]);
+    click_label(&mut app, &ctx, &out, "How to use");
+    for tab in [Tab::Create, Tab::TrustLists, Tab::Analyze] {
+        let out = frame(&mut app, &ctx, vec![]);
+        let title = CATALOG("en")["help"][tab.name()]["title"].as_str().unwrap();
+        click_label(&mut app, &ctx, &out, title);
+        assert_eq!(app.help().shown_screen(), tab.name());
+        assert_eq!(app.state().tab, Tab::Analyze);
+        let (action, details) = app.state().ui.actions.last().unwrap();
+        assert_eq!(action, "ui_help_screen_selected");
+        assert_eq!(details["screen"], tab.name());
+        assert!(details["at_utc"].is_string());
+    }
 }
 
 #[test]
@@ -233,22 +271,8 @@ fn the_panel_opens_and_escape_closes_it_recorded() {
             ..Default::default()
         });
         let ctx = egui::Context::default();
-        let pos = frame(&mut a, &ctx, vec![]).expect("top bar help button");
-        for pressed in [true, false] {
-            frame(
-                &mut a,
-                &ctx,
-                vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: Default::default(),
-                    },
-                ],
-            );
-        }
+        let out = frame(&mut a, &ctx, vec![]);
+        click_label(&mut a, &ctx, &out, "How to use");
         assert_eq!(a.help().shown_screen(), tab.name());
         frame(&mut a, &ctx, vec![]);
         assert!(a.help().is_open());

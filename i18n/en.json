@@ -623,7 +623,7 @@
       "purpose": "Inspect certificates, chains and related files at a selected time and for a selected use. The checks report signals under the chosen settings and do not establish the authenticity or integrity of content.",
       "steps": [
         "Add files or folders, or choose an existing shared case folder.",
-        "Choose your trust anchors, check time, purpose and revocation sources. With no anchors, chains cannot be trusted to a selected root.",
+        "Choose your trust anchors, check time, purpose and revocation sources. With no anchors, chains cannot be trusted to a selected root. On Windows with v0.1, leave System store off. Export the root and add it as a file anchor.",
         "Choose evidence hashes and report settings. Review the timestamp and signing options, then start the review.",
         "Select an item and a certificate in its chain to inspect the details. Open the report or log folder from the completed run."
       ],
@@ -707,11 +707,11 @@
           "validation": ""
         },
         "anchor_system": {
-          "meaning": "Uses roots from the operating system trust store.",
-          "input": "Check to include system trust anchors.",
+          "meaning": "Reads system roots on platforms other than Windows.",
+          "input": "On Windows with v0.1, leave this off. Export the root and add it as a file anchor.",
           "required": "no",
           "default": "Off",
-          "validation": ""
+          "validation": "On Windows, v0.1 does not read the system store. Selecting it leaves the run without anchors. Results show ANALYSIS_STEP_FAILED for parsed items."
         },
         "anchor_file": {
           "meaning": "Adds a certificate file as a source of trust anchors.",
@@ -924,25 +924,25 @@
           "validation": ""
         },
         "sign_cert": {
-          "meaning": "Supplies the PKCS#12 file used to sign generated PDFs.",
-          "input": "Type or browse to an existing .p12 or .pfx file with a signing key.",
+          "meaning": "PDF signing requires a PKCS#12 file with a certificate and an RSA private key.",
+          "input": "Enter the path to an existing .p12 or .pfx file or browse for it.",
           "required": "no",
           "default": "Empty. No PDF signature requested",
-          "validation": ""
+          "validation": "An unsupported key or a wrong password stops the run before evidence processing begins."
         },
         "browse_sign_cert": {
-          "meaning": "Supplies the PKCS#12 file used to sign generated PDFs.",
-          "input": "Choose in the Windows dialog.",
+          "meaning": "PDF signing requires a PKCS#12 file with a certificate and an RSA private key.",
+          "input": "Choose a .p12 or .pfx file.",
           "required": "button",
           "default": "",
-          "validation": ""
+          "validation": "An unsupported key or a wrong password stops the run before evidence processing begins."
         },
         "sign_pass": {
-          "meaning": "Unlocks the PKCS#12 file used for PDF signing.",
+          "meaning": "Unlocks the PKCS#12 file containing the RSA private key for PDF signing.",
           "input": "Type the password in the masked field when the signing file requires it.",
           "required": "no",
           "default": "Empty",
-          "validation": ""
+          "validation": "An unsupported key or a wrong password stops the run before evidence processing begins."
         },
         "start": {
           "meaning": "Starts analysis. The button is disabled with neither an evidence path nor a case folder, or with a blank output folder in standalone mode.",
@@ -1056,7 +1056,9 @@
       "purpose": "Manage an internal certificate authority (CA), generate a certificate request or create reproducible lab material. The operation record describes what the tool did.",
       "steps": [
         "For Issue, Revoke and CRL, open the relevant CA. Open or Verify can also be run on their own.",
-        "Set the Runs folder. To use a hardware token, enter a PKCS#11 module and list available tokens, or supply the module and serial in the wizard.",
+        "Set the Runs folder. To use a hardware token, enter a PKCS#11 module and list available tokens, or supply the module and serial in the wizard. After changing the module path, list tokens again before entering a PIN.",
+        "Switching to a CSR keeps earlier entries. Check the subject and SANs before issuing. Each blank field uses the CSR value. Each filled field replaces it.",
+        "A tls-server certificate needs at least one DNS or IP SAN, with or without a CSR.",
         "Choose a wizard, fill in the fields for that operation and click Run. Enter passwords and PINs only in the masked fields.",
         "Read the operation summary and use the links to inspect any files, report or logs."
       ],
@@ -1112,15 +1114,15 @@
           "validation": ""
         },
         "token_module": {
-          "meaning": "Names the library used by List tokens to enumerate hardware slots.",
-          "input": "Type the path of a PKCS#11 library, such as a .dll on Windows.",
+          "meaning": "Sets the PKCS#11 module path for listing and picking tokens. Changing the path keeps the old list.",
+          "input": "Type the path of a PKCS#11 library, such as a .dll on Windows. After changing the module path, list tokens again before entering a PIN.",
           "required": "yes",
           "default": "",
           "validation": "Required for List tokens. The path must identify a loadable PKCS#11 module."
         },
         "list_tokens": {
-          "meaning": "Lists slots and token serial numbers without asking for a PIN.",
-          "input": "Click after entering the PKCS#11 module path. Disabled while an operation is running.",
+          "meaning": "Lists slots and token serial numbers without asking for a PIN. Changing the module path leaves this list unchanged.",
+          "input": "Click after entering the PKCS#11 module path. Disabled while an operation is running. After changing the module path, list tokens again before entering a PIN.",
           "required": "button",
           "default": "",
           "validation": ""
@@ -1189,7 +1191,7 @@
           "validation": "Required for New root and Import existing CA. A blank value is refused."
         },
         "subject": {
-          "meaning": "Sets the distinguished name for a new root, a CSR or issuance with a new key. In Issue with a CSR, the subject field may be blank.",
+          "meaning": "Sets the distinguished name for a root, a CSR or a certificate. When issuing from a CSR, leave this blank to keep its subject. An entry replaces the entire subject.",
           "input": "Use comma-separated ATTRIBUTE=value pairs, e.g. C=CO,O=Example,CN=Lab CA.",
           "required": "yes",
           "default": "",
@@ -1253,7 +1255,7 @@
         },
         "module": {
           "meaning": "Locates the PKCS#11 library for this wizard's key on a token.",
-          "input": "Enter a module path or choose a listed token to copy its module and serial.",
+          "input": "Enter a path or pick a token to copy its serial and the current module path. List tokens again after changing the path.",
           "required": "yes",
           "default": "",
           "validation": "Token mode needs a loadable module and a token serial."
@@ -1266,8 +1268,8 @@
           "validation": "In token mode an empty serial is refused, and the token must be available to the module."
         },
         "pick_token": {
-          "meaning": "Copies a listed token's serial and the enumeration module into the wizard.",
-          "input": "Select a serial number after listing tokens.",
+          "meaning": "Copies the listed serial and the current module path into the wizard. The list may still show tokens from the previous module.",
+          "input": "Select a serial number after listing tokens. After changing the module path, list tokens again before entering a PIN.",
           "required": "no",
           "default": "No selection",
           "validation": ""
@@ -1315,18 +1317,18 @@
           "validation": ""
         },
         "sans": {
-          "meaning": "Adds subject alternative names to a CSR or a certificate issued with a new key. For tls-server issuance with a new key, at least one DNS or IP SAN is required.",
+          "meaning": "Sets subject alternative names. When issuing from a CSR, leave this blank to keep its SANs. Any entry replaces the entire list.",
           "input": "Enter dns:, ip:, email: or uri: values separated by commas or spaces, e.g. dns:host.example.org.",
           "required": "no",
           "default": "No form-supplied SANs",
-          "validation": ""
+          "validation": "A tls-server certificate needs at least one DNS or IP SAN, with or without a CSR."
         },
         "from_csr": {
           "meaning": "Uses an existing request for issuance. The examiner profile always creates a new file key.",
-          "input": "Check the box in a profile that offers this option to enable the CSR path field.",
+          "input": "Check to enter the CSR path. Earlier entries remain. Check the subject and SANs before issuing.",
           "required": "no",
           "default": "Off",
-          "validation": ""
+          "validation": "A blank subject or SAN field uses the corresponding CSR value. A filled field replaces it."
         },
         "csr_file": {
           "meaning": "Identifies the existing request when issuing from a CSR.",
@@ -1441,14 +1443,14 @@
           "validation": ""
         },
         "tls_sans": {
-          "meaning": "Adds subject alternative names to a CSR or a certificate issued with a new key. For tls-server issuance with a new key, at least one DNS or IP SAN is required.",
+          "meaning": "Sets the subject alternative names for the server certificate.",
           "input": "Enter dns:, ip:, email: or uri: values separated by commas or spaces, e.g. dns:host.example.org.",
           "required": "yes",
           "default": "",
-          "validation": "Without a CSR, tls-server needs at least one DNS or IP name."
+          "validation": "A tls-server certificate needs at least one DNS or IP SAN, with or without a CSR."
         },
         "csr_subject": {
-          "meaning": "With an existing CSR, the subject field may be left blank.",
+          "meaning": "Leave this blank to keep the CSR subject. An entry replaces the entire subject.",
           "input": "Use comma-separated ATTRIBUTE=value pairs, e.g. C=CO,O=Example,CN=Lab CA.",
           "required": "no",
           "validation": "",

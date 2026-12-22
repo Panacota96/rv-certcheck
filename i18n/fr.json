@@ -623,7 +623,7 @@
       "purpose": "Examinez des certificats, des chaînes et les fichiers associés à une date et pour un usage donnés. Les contrôles fournissent des indices selon les paramètres choisis et n'établissent ni l'authenticité ni l'intégrité du contenu.",
       "steps": [
         "Ajoutez des fichiers ou des dossiers, ou choisissez un dossier d'affaire partagé existant.",
-        "Choisissez les ancres de confiance, le moment, l'usage et les sources de révocation. Sans ancre, la chaîne ne peut pas être déclarée de confiance par rapport à une racine choisie.",
+        "Choisissez les ancres de confiance, le moment, l'usage et les sources de révocation. Sans ancre, la chaîne ne peut pas être déclarée de confiance par rapport à une racine choisie. Sous Windows en v0.1, laissez Magasin du système décoché. Exportez la racine et ajoutez le fichier comme ancre.",
         "Choisissez les algorithmes de hachage et les paramètres des rapports. Vérifiez les options d'horodatage et de signature, puis lancez l'analyse.",
         "Sélectionnez un élément et un certificat de sa chaîne pour consulter les détails. Une fois l'analyse terminée, ouvrez le rapport ou le dossier des journaux."
       ],
@@ -707,11 +707,11 @@
           "validation": ""
         },
         "anchor_system": {
-          "meaning": "Utilise les racines du magasin de confiance du système d'exploitation.",
-          "input": "Cochez la case pour inclure les ancres du système.",
+          "meaning": "Lit les racines du système sur les plateformes autres que Windows.",
+          "input": "Sous Windows en v0.1, laissez cette case décochée. Exportez la racine et ajoutez le fichier comme ancre.",
           "required": "no",
           "default": "Désactivée",
-          "validation": ""
+          "validation": "Sous Windows en v0.1, le logiciel ne lit pas le magasin du système. Si vous le sélectionnez, l'analyse continue sans ancre. Les résultats indiquent ANALYSIS_STEP_FAILED pour les éléments décodés."
         },
         "anchor_file": {
           "meaning": "Ajoute un fichier de certificats comme source d'ancres de confiance.",
@@ -924,25 +924,25 @@
           "validation": ""
         },
         "sign_cert": {
-          "meaning": "Indique le fichier PKCS#12 utilisé pour signer les PDF générés.",
-          "input": "Saisissez ou sélectionnez un fichier .p12 ou .pfx existant contenant une clé de signature.",
+          "meaning": "La signature des PDF exige un fichier PKCS#12 contenant un certificat et une clé privée RSA.",
+          "input": "Saisissez le chemin d'un fichier .p12 ou .pfx existant ou parcourez les dossiers.",
           "required": "no",
           "default": "Vide. Aucune signature de PDF demandée",
-          "validation": ""
+          "validation": "Une clé non prise en charge ou un mot de passe incorrect arrête l'analyse avant le traitement des éléments de preuve."
         },
         "browse_sign_cert": {
-          "meaning": "Indique le fichier PKCS#12 utilisé pour signer les PDF générés.",
-          "input": "Choisissez dans la boîte de dialogue Windows.",
+          "meaning": "La signature des PDF exige un fichier PKCS#12 contenant un certificat et une clé privée RSA.",
+          "input": "Choisissez un fichier .p12 ou .pfx.",
           "required": "button",
           "default": "",
-          "validation": ""
+          "validation": "Une clé non prise en charge ou un mot de passe incorrect arrête l'analyse avant le traitement des éléments de preuve."
         },
         "sign_pass": {
-          "meaning": "Déverrouille le fichier PKCS#12 utilisé pour signer les PDF.",
+          "meaning": "Déverrouille le fichier PKCS#12 contenant la clé privée RSA pour signer les PDF.",
           "input": "Saisissez le mot de passe dans le champ masqué si le fichier de signature en a besoin.",
           "required": "no",
           "default": "Vide",
-          "validation": ""
+          "validation": "Une clé non prise en charge ou un mot de passe incorrect arrête l'analyse avant le traitement des éléments de preuve."
         },
         "start": {
           "meaning": "Lance l'analyse. Le bouton est désactivé si aucun chemin ni dossier d'affaire n'est indiqué, ou si le dossier de sortie est vide en mode autonome.",
@@ -1056,7 +1056,9 @@
       "purpose": "Gérez une autorité de certification (AC) interne, générez une demande de certificat ou créez du matériel de laboratoire reproductible. Le journal de chaque opération décrit les actions de l'application.",
       "steps": [
         "Pour Émettre, Révoquer et CRL, ouvrez d'abord l'AC concernée. Vous pouvez aussi ouvrir ou vérifier une AC séparément.",
-        "Indiquez le dossier d'exécution. Pour utiliser un jeton matériel, saisissez le module PKCS#11 et listez les jetons disponibles, ou indiquez le module et le numéro de série dans l'assistant.",
+        "Indiquez le dossier d'exécution. Pour utiliser un jeton matériel, saisissez le module PKCS#11 et listez les jetons disponibles, ou indiquez le module et le numéro de série dans l'assistant. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
+        "Le passage à une CSR conserve les saisies précédentes. Vérifiez le sujet et les SAN avant l'émission. Chaque champ vide reprend la valeur de la CSR. Chaque champ rempli la remplace.",
+        "Un certificat tls-server exige au moins un SAN de type DNS ou IP, avec ou sans CSR.",
         "Choisissez un assistant, remplissez les champs de l'opération et cliquez sur Exécuter. Saisissez les mots de passe et codes PIN uniquement dans les champs masqués.",
         "Lisez le résumé de l'opération, puis ouvrez les fichiers, le rapport ou les journaux disponibles à l'aide des boutons."
       ],
@@ -1112,15 +1114,15 @@
           "validation": ""
         },
         "token_module": {
-          "meaning": "Désigne la bibliothèque utilisée pour lister les emplacements des jetons matériels.",
-          "input": "Saisissez le chemin d'une bibliothèque PKCS#11, par exemple un fichier .dll sous Windows.",
+          "meaning": "Définit le chemin du module PKCS#11 pour lister et choisir les jetons. La liste précédente reste visible si vous changez le chemin.",
+          "input": "Saisissez le chemin d'une bibliothèque PKCS#11, par exemple un fichier .dll sous Windows. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
           "required": "yes",
           "default": "",
           "validation": "Obligatoire pour lister les jetons. Le chemin doit désigner un module PKCS#11 qui peut être chargé."
         },
         "list_tokens": {
-          "meaning": "Liste les emplacements et les numéros de série des jetons sans demander de code PIN.",
-          "input": "Cliquez après avoir saisi le chemin du module PKCS#11. Le bouton est désactivé pendant une opération.",
+          "meaning": "Liste les emplacements et les numéros de série des jetons sans demander de code PIN. Changer le chemin du module ne met pas à jour la liste.",
+          "input": "Cliquez après avoir saisi le chemin du module PKCS#11. Le bouton est désactivé pendant une opération. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
           "required": "button",
           "default": "",
           "validation": ""
@@ -1189,7 +1191,7 @@
           "validation": "Obligatoire pour créer une racine ou importer une AC existante. Une valeur vide est refusée."
         },
         "subject": {
-          "meaning": "Définit le nom distinctif d'une nouvelle racine, d'une CSR ou d'un certificat émis avec une nouvelle clé. Lors d'une émission à partir d'une CSR, ce champ peut rester vide.",
+          "meaning": "Définit le nom distinctif d'une racine, d'une CSR ou d'un certificat. Lors de l'émission à partir d'une CSR, laissez ce champ vide pour conserver son sujet. Toute saisie remplace le sujet entier.",
           "input": "Séparez les paires ATTRIBUT=valeur par des virgules, p. ex. C=CO,O=Example,CN=Lab CA.",
           "required": "yes",
           "default": "",
@@ -1253,7 +1255,7 @@
         },
         "module": {
           "meaning": "Désigne la bibliothèque PKCS#11 de la clé sur jeton utilisée par cet assistant.",
-          "input": "Saisissez le chemin du module ou sélectionnez un jeton listé pour reprendre son module et son numéro de série.",
+          "input": "Saisissez un chemin ou choisissez un jeton pour copier son numéro de série et le chemin actuel du module. Listez à nouveau les jetons si vous changez le chemin.",
           "required": "yes",
           "default": "",
           "validation": "Le mode jeton exige un module qui peut être chargé et un numéro de série."
@@ -1266,8 +1268,8 @@
           "validation": "En mode jeton, un numéro vide est refusé et le jeton doit être accessible au module."
         },
         "pick_token": {
-          "meaning": "Reporte dans l'assistant le numéro de série du jeton sélectionné et le module utilisé pour le lister.",
-          "input": "Sélectionnez un numéro de série après avoir listé les jetons.",
+          "meaning": "Copie dans l'assistant le numéro de série choisi et le chemin actuel du module. La liste peut encore afficher les jetons du module précédent.",
+          "input": "Sélectionnez un numéro de série après avoir listé les jetons. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
           "required": "no",
           "default": "Aucune sélection",
           "validation": ""
@@ -1315,18 +1317,18 @@
           "validation": ""
         },
         "sans": {
-          "meaning": "Ajoute des noms alternatifs du sujet à une CSR ou à un certificat émis avec une nouvelle clé. Une émission tls-server avec une nouvelle clé exige au moins un SAN de type DNS ou IP.",
+          "meaning": "Définit les noms alternatifs du sujet. Lors de l'émission à partir d'une CSR, laissez ce champ vide pour conserver ses SAN. Toute saisie remplace la liste entière.",
           "input": "Saisissez des valeurs préfixées par dns:, ip:, email: ou uri:, séparées par des virgules ou des espaces, p. ex. dns:host.example.org.",
           "required": "no",
           "default": "Aucun SAN saisi dans le formulaire",
-          "validation": ""
+          "validation": "Un certificat tls-server exige au moins un SAN de type DNS ou IP, avec ou sans CSR."
         },
         "from_csr": {
           "meaning": "Utilise une demande existante pour émettre un certificat. Le profil examiner crée toujours une nouvelle clé dans un fichier.",
-          "input": "Cochez la case dans un profil qui propose cette option pour activer le champ de chemin de la CSR.",
+          "input": "Cochez la case pour saisir le chemin de la CSR. Les saisies précédentes restent en place. Vérifiez le sujet et les SAN avant l'émission.",
           "required": "no",
           "default": "Désactivée",
-          "validation": ""
+          "validation": "Un champ sujet ou SAN vide reprend la valeur correspondante de la CSR. Un champ rempli la remplace."
         },
         "csr_file": {
           "meaning": "Identifie la demande existante lors d'une émission à partir d'une CSR.",
@@ -1441,14 +1443,14 @@
           "validation": ""
         },
         "tls_sans": {
-          "meaning": "Ajoute des noms alternatifs du sujet à une CSR ou à un certificat émis avec une nouvelle clé. Une émission tls-server avec une nouvelle clé exige au moins un SAN de type DNS ou IP.",
+          "meaning": "Définit les noms alternatifs du sujet pour le certificat du serveur.",
           "input": "Saisissez des valeurs préfixées par dns:, ip:, email: ou uri:, séparées par des virgules ou des espaces, p. ex. dns:host.example.org.",
           "required": "yes",
           "default": "",
-          "validation": "Sans CSR, tls-server exige au moins un nom DNS ou une IP."
+          "validation": "Un certificat tls-server exige au moins un SAN de type DNS ou IP, avec ou sans CSR."
         },
         "csr_subject": {
-          "meaning": "Avec une CSR existante, le champ du sujet peut rester vide.",
+          "meaning": "Laissez ce champ vide pour conserver le sujet de la CSR. Toute saisie remplace le sujet entier.",
           "input": "Séparez les paires ATTRIBUT=valeur par des virgules, p. ex. C=CO,O=Example,CN=Lab CA.",
           "required": "no",
           "validation": "",

@@ -368,7 +368,7 @@ reports: it is the proof of what was done.
 Inspect certificates, chains and related files at a selected time and for a selected use. The checks report signals under the chosen settings and do not establish the authenticity or integrity of content.
 
 1. Add files or folders, or choose an existing shared case folder.
-2. Choose your trust anchors, check time, purpose and revocation sources. With no anchors, chains cannot be trusted to a selected root.
+2. Choose your trust anchors, check time, purpose and revocation sources. With no anchors, chains cannot be trusted to a selected root. On Windows with v0.1, leave System store off. Export the root and add it as a file anchor.
 3. Choose evidence hashes and report settings. Review the timestamp and signing options, then start the review.
 4. Select an item and a certificate in its chain to inspect the details. Open the report or log folder from the completed run.
 
@@ -384,7 +384,7 @@ Inspect certificates, chains and related files at a selected time and for a sele
 | **Case folder** | Links the run to a shared case and fixes the output location. With no explicit paths, the run uses registered evidence. | Optional (default: Empty for a standalone launch) | Type or browse to an existing case folder. RV Hub can prefill it. | - |
 | **Browse…** | Links the run to a shared case and fixes the output location. With no explicit paths, the run uses registered evidence. | Button | Choose in the Windows dialog. | - |
 | **Rakvor root (bundled)** | Adds the bundled Rakvor root as a trust anchor. | Optional (default: Off) | Check to use this root for chain validation. | - |
-| **System store** | Uses roots from the operating system trust store. | Optional (default: Off) | Check to include system trust anchors. | - |
+| **System store** | Reads system roots on platforms other than Windows. | Optional (default: Off) | On Windows with v0.1, leave this off. Export the root and add it as a file anchor. | On Windows, v0.1 does not read the system store. Selecting it leaves the run without anchors. Results show ANALYSIS_STEP_FAILED for parsed items. |
 | **…or a root certificate file (PEM, DER, PKCS#7)** | Adds a certificate file as a source of trust anchors. | Optional (default: No files) | Enter an existing PEM, DER or PKCS#7 certificate file, then press Enter or Add path, or use Browse. | - |
 | **Add path** | Adds a certificate file as a source of trust anchors. | Button | Add the typed path. | - |
 | **Browse…** | Adds a certificate file as a source of trust anchors. | Button | Choose in the Windows dialog. | - |
@@ -421,9 +421,9 @@ Inspect certificates, chains and related files at a selected time and for a sele
 | **Custody form** | Selects the custody form used in the reports. | Optional (default: Colombia) | Choose Colombia or France. | - |
 | **Trusted timestamp** | Requests an RFC 3161 timestamp for the audit chain head. This setting can make a network request independently of online revocation. | Optional (default: On) | Clear the checkbox to skip the request. | - |
 | **TSA URL** | Sets the timestamp authority endpoint while timestamping is enabled. | Optional (default: http://timestamp.digicert.com) | Enter the TSA URL. A failed request is recorded as pending. | - |
-| **Signing certificate (.p12/.pfx)** | Supplies the PKCS#12 file used to sign generated PDFs. | Optional (default: Empty. No PDF signature requested) | Type or browse to an existing .p12 or .pfx file with a signing key. | - |
-| **Browse…** | Supplies the PKCS#12 file used to sign generated PDFs. | Button | Choose in the Windows dialog. | - |
-| **Certificate password** | Unlocks the PKCS#12 file used for PDF signing. | Optional (default: Empty) | Type the password in the masked field when the signing file requires it. | - |
+| **Signing certificate (.p12/.pfx)** | PDF signing requires a PKCS#12 file with a certificate and an RSA private key. | Optional (default: Empty. No PDF signature requested) | Enter the path to an existing .p12 or .pfx file or browse for it. | An unsupported key or a wrong password stops the run before evidence processing begins. |
+| **Browse…** | PDF signing requires a PKCS#12 file with a certificate and an RSA private key. | Button | Choose a .p12 or .pfx file. | An unsupported key or a wrong password stops the run before evidence processing begins. |
+| **Certificate password** | Unlocks the PKCS#12 file containing the RSA private key for PDF signing. | Optional (default: Empty) | Type the password in the masked field when the signing file requires it. | An unsupported key or a wrong password stops the run before evidence processing begins. |
 | **Start review** | Starts analysis. The button is disabled with neither an evidence path nor a case folder, or with a blank output folder in standalone mode. | Button | Click after configuring the run. The form checks your settings before running. | - |
 | **Cancel** | Requests a stop between files or during hashing, after a chunk. Partial reports can still be written. Later reporting stages do not check for cancellation. | Button | Click while analysis is running. | - |
 | **Evidence IDs** | Shows available case IDs for evidence and registry results. Comparison needs a successfully hashed file, a registry match and a shared algorithm. | Button | Click the heading to expand or collapse the list. | - |
@@ -448,9 +448,11 @@ What it writes and shows:
 Manage an internal certificate authority (CA), generate a certificate request or create reproducible lab material. The operation record describes what the tool did.
 
 1. For Issue, Revoke and CRL, open the relevant CA. Open or Verify can also be run on their own.
-2. Set the Runs folder. To use a hardware token, enter a PKCS#11 module and list available tokens, or supply the module and serial in the wizard.
-3. Choose a wizard, fill in the fields for that operation and click Run. Enter passwords and PINs only in the masked fields.
-4. Read the operation summary and use the links to inspect any files, report or logs.
+2. Set the Runs folder. To use a hardware token, enter a PKCS#11 module and list available tokens, or supply the module and serial in the wizard. After changing the module path, list tokens again before entering a PIN.
+3. Switching to a CSR keeps earlier entries. Check the subject and SANs before issuing. Each blank field uses the CSR value. Each filled field replaces it.
+4. A tls-server certificate needs at least one DNS or IP SAN, with or without a CSR.
+5. Choose a wizard, fill in the fields for that operation and click Run. Enter passwords and PINs only in the masked fields.
+6. Read the operation summary and use the links to inspect any files, report or logs.
 
 | Field (as shown) | What it means | Required? | What to enter | Invalid when |
 | --- | --- | --- | --- | --- |
@@ -460,8 +462,8 @@ Manage an internal certificate authority (CA), generate a certificate request or
 | **Verify (pki verify)** | Checks the CA's issuance log hash chain and the recorded files it covers. The result describes these checks only. | Button | Click with a CA path and a Runs folder. Disabled while an operation is running. | - |
 | **Runs folder (audit logs and reports)** | Sets where operation logs and reports go, including imports from Trust lists. | Required | Enter or browse to a writable folder. | A blank path is rejected. Initially rakvor-out. |
 | **Browse…** | Sets where operation logs and reports go, including imports from Trust lists. | Button | Choose in the Windows dialog. | - |
-| **PKCS#11 module, e.g. C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll** | Names the library used by List tokens to enumerate hardware slots. | Required | Type the path of a PKCS#11 library, such as a .dll on Windows. | Required for List tokens. The path must identify a loadable PKCS#11 module. |
-| **List tokens** | Lists slots and token serial numbers without asking for a PIN. | Button | Click after entering the PKCS#11 module path. Disabled while an operation is running. | - |
+| **PKCS#11 module, e.g. C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll** | Sets the PKCS#11 module path for listing and picking tokens. Changing the path keeps the old list. | Required | Type the path of a PKCS#11 library, such as a .dll on Windows. After changing the module path, list tokens again before entering a PIN. | Required for List tokens. The path must identify a loadable PKCS#11 module. |
+| **List tokens** | Lists slots and token serial numbers without asking for a PIN. Changing the module path leaves this list unchanged. | Button | Click after entering the PKCS#11 module path. Disabled while an operation is running. After changing the module path, list tokens again before entering a PIN. | - |
 | **New root** | Opens the wizard for creating an internal root CA and its key. | Button | Select to display the form. | - |
 | **Import existing CA** | Opens the wizard for bringing an existing CA certificate and matching key under local management. | Button | Select to display the form. | - |
 | **Issue** | Opens the wizard for issuing a certificate from the opened CA. | Button | Open an existing CA or create one before running this wizard. | - |
@@ -471,7 +473,7 @@ Manage an internal certificate authority (CA), generate a certificate request or
 | **Lab set** | Opens the wizard for generating reproducible test material. The lab keys are public and are only for tests. | Button | Select to display the form. | - |
 | **New CA folder** | Sets the destination for New root or Import existing CA. | Required | Enter a new or empty CA folder. | A blank path or a destination that already contains files is refused. |
 | **CA id** | Names the CA being created or imported. | Required | Enter an identifier, e.g. lab-issuing-2026. | Required for New root and Import existing CA. A blank value is refused. |
-| **Subject** | Sets the distinguished name for a new root, a CSR or issuance with a new key. In Issue with a CSR, the subject field may be blank. | Required | Use comma-separated ATTRIBUTE=value pairs, e.g. C=CO,O=Example,CN=Lab CA. | A subject is required for New root, CSR and Issue without a CSR. Entries must be valid distinguished-name attributes. |
+| **Subject** | Sets the distinguished name for a root, a CSR or a certificate. When issuing from a CSR, leave this blank to keep its subject. An entry replaces the entire subject. | Required | Use comma-separated ATTRIBUTE=value pairs, e.g. C=CO,O=Example,CN=Lab CA. | A subject is required for New root, CSR and Issue without a CSR. Entries must be valid distinguished-name attributes. |
 | **Key type** | Chooses the algorithm and size or curve for a new key. The examiner profile requires RSA. | Optional (default: rsa-4096 for New root, rsa-3072 for CSR. In Issue: p-384 for intermediate, p-256 for tsa and tls-server, rsa-3072 for code-signing and examiner) | Select a supported key type. The token must support it if used. | - |
 | **Validity (days)** | Sets the requested validity period for a new root or issued certificate. | Required | Enter a positive whole number of days. | Blank, zero and non-integer values are rejected. Initially 7300 for New root and 825 for Issue. |
 | **encrypted file** | Chooses between an encrypted file and a PKCS#11 token for the key. Examiner issuance always uses a file. | Optional (default: Encrypted file) | Select encrypted file. | - |
@@ -479,9 +481,9 @@ Manage an internal certificate authority (CA), generate a certificate request or
 | **Key file** | Sets the destination for a new encrypted key. | Optional (default: New root: keys/&lt;CA-ID&gt;.key.p8 in the CA folder. Issue: a free name in the CA's subjects/ folder. CSR: the request path with extension key.p8) | For a new key, enter a path to a file that does not exist or leave it blank. | - |
 | **Key password** | Protects a new encrypted key file. | Required | Enter the password in the masked field. A new file key requires a nonempty password and confirmation. | For new keys a blank password is refused. |
 | **Again** | Confirms a new file-key password or the password for the examiner's PKCS#12 bundle. | Required | Re-enter the corresponding password in the masked field. | The two entries must match. |
-| **PKCS#11 module** | Locates the PKCS#11 library for this wizard's key on a token. | Required | Enter a module path or choose a listed token to copy its module and serial. | Token mode needs a loadable module and a token serial. |
+| **PKCS#11 module** | Locates the PKCS#11 library for this wizard's key on a token. | Required | Enter a path or pick a token to copy its serial and the current module path. List tokens again after changing the path. | Token mode needs a loadable module and a token serial. |
 | **Token serial** | Identifies the hardware token for the key. | Required | Enter the token's serial number, or pick a listed token. | In token mode an empty serial is refused, and the token must be available to the module. |
-| **pick…** | Copies a listed token's serial and the enumeration module into the wizard. | Optional (default: No selection) | Select a serial number after listing tokens. | - |
+| **pick…** | Copies the listed serial and the current module path into the wizard. The list may still show tokens from the previous module. | Optional (default: No selection) | Select a serial number after listing tokens. After changing the module path, list tokens again before entering a PIN. | - |
 | **Key label** | Gives a new token key a label or records an optional label for an imported key. | Optional (default: New root uses the CA ID, Issue uses the profile and CSR uses csr-key. Import leaves it unset) | Enter a descriptive label. | - |
 | **Token PIN** | Unlocks the token for a key operation. | Required | Enter the token's PIN in the masked field. | New token keys require a nonempty PIN. |
 | **I confirm: create the ROOT key on this token (--confirm-root)** | Confirms creation of a new root key on the selected token. | Required | Check the box only for the intended root token. | A token-backed New root operation is refused without confirmation. Initially unchecked. |
@@ -491,10 +493,10 @@ Manage an internal certificate authority (CA), generate a certificate request or
 | **Key id (CKA_ID, hex)** | Identifies the existing private key on the token during CA import. | Required | Enter its hexadecimal PKCS#11 CKA_ID. | A token import needs a nonempty hexadecimal ID that refers to the matching key. |
 | **Token PIN** | The token must accept the supplied PIN to access the existing key during import. | Optional (default: Empty) | Enter the token's PIN in the masked field. | - |
 | **Profile** | Selects the profile for issuance. The opened CA must allow it. The client-internal profile is disabled pending a CP/CPS. | Optional (default: examiner) | Choose an enabled profile. Changing the profile resets the key type. | - |
-| **SANs** | Adds subject alternative names to a CSR or a certificate issued with a new key. For tls-server issuance with a new key, at least one DNS or IP SAN is required. | Optional (default: No form-supplied SANs) | Enter dns:, ip:, email: or uri: values separated by commas or spaces, e.g. dns:host.example.org. | - |
-| **SANs** | Adds subject alternative names to a CSR or a certificate issued with a new key. For tls-server issuance with a new key, at least one DNS or IP SAN is required. | Required | Enter dns:, ip:, email: or uri: values separated by commas or spaces, e.g. dns:host.example.org. | Without a CSR, tls-server needs at least one DNS or IP name. |
-| **From a CSR** | Uses an existing request for issuance. The examiner profile always creates a new file key. | Optional (default: Off) | Check the box in a profile that offers this option to enable the CSR path field. | - |
-| **Subject** | With an existing CSR, the subject field may be left blank. | Optional (default: Empty) | Use comma-separated ATTRIBUTE=value pairs, e.g. C=CO,O=Example,CN=Lab CA. | - |
+| **SANs** | Sets subject alternative names. When issuing from a CSR, leave this blank to keep its SANs. Any entry replaces the entire list. | Optional (default: No form-supplied SANs) | Enter dns:, ip:, email: or uri: values separated by commas or spaces, e.g. dns:host.example.org. | A tls-server certificate needs at least one DNS or IP SAN, with or without a CSR. |
+| **SANs** | Sets the subject alternative names for the server certificate. | Required | Enter dns:, ip:, email: or uri: values separated by commas or spaces, e.g. dns:host.example.org. | A tls-server certificate needs at least one DNS or IP SAN, with or without a CSR. |
+| **From a CSR** | Uses an existing request for issuance. The examiner profile always creates a new file key. | Optional (default: Off) | Check to enter the CSR path. Earlier entries remain. Check the subject and SANs before issuing. | A blank subject or SAN field uses the corresponding CSR value. A filled field replaces it. |
+| **Subject** | Leave this blank to keep the CSR subject. An entry replaces the entire subject. | Optional (default: Empty) | Use comma-separated ATTRIBUTE=value pairs, e.g. C=CO,O=Example,CN=Lab CA. | - |
 | **request.csr** | Identifies the existing request when issuing from a CSR. | Required | Enter the path to the PKCS#10 request when the checkbox is on. | The request must be readable and pass the issuer's CSR checks. |
 | **CA key password or PIN** | Unlocks the opened CA's signing key for Issue or CRL. | Required | Enter the CA key's password or token PIN in the masked field. | Issue and CRL reject an empty secret. The password or PIN must unlock the key. |
 | **.p12 password** | Protects the PKCS#12 bundle written for the examiner profile. | Required | Enter and confirm the password in the masked fields. | The examiner profile requires a nonempty password and matching confirmation. |

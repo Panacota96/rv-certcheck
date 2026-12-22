@@ -623,7 +623,7 @@
       "purpose": "Examina certificados, cadenas y archivos relacionados en un momento y para un uso determinados. Las comprobaciones muestran indicios según los ajustes elegidos y no establecen la autenticidad ni la integridad del contenido.",
       "steps": [
         "Añade archivos o carpetas, o elige una carpeta de caso compartida existente.",
-        "Elige las anclas de confianza, el momento, el propósito y las fuentes de revocación. Sin anclas no se puede establecer confianza en la cadena con respecto a una raíz elegida.",
+        "Elige las anclas de confianza, el momento, el propósito y las fuentes de revocación. Sin anclas no se puede establecer confianza en la cadena con respecto a una raíz elegida. En Windows con la versión 0.1, deja desmarcado Almacén del sistema. Exporta la raíz y añade el archivo como ancla.",
         "Elige los algoritmos hash y los ajustes de los informes. Revisa las opciones de sellado de tiempo y firma, e inicia la revisión.",
         "Selecciona un elemento y un certificado de su cadena para ver los detalles. Al terminar, abre el informe o la carpeta de registros."
       ],
@@ -707,11 +707,11 @@
           "validation": ""
         },
         "anchor_system": {
-          "meaning": "Usa las raíces del almacén de confianza del sistema operativo.",
-          "input": "Marca la casilla para incluir las anclas del sistema.",
+          "meaning": "Lee las raíces del sistema en plataformas distintas de Windows.",
+          "input": "En Windows con la versión 0.1, deja la casilla desmarcada. Exporta la raíz y añade el archivo como ancla.",
           "required": "no",
           "default": "Desactivada",
-          "validation": ""
+          "validation": "En Windows con la versión 0.1 no se lee el almacén del sistema. Si lo seleccionas, el análisis continúa sin anclas. Los resultados muestran ANALYSIS_STEP_FAILED para los elementos interpretados."
         },
         "anchor_file": {
           "meaning": "Añade un archivo de certificados como fuente de anclas de confianza.",
@@ -924,25 +924,25 @@
           "validation": ""
         },
         "sign_cert": {
-          "meaning": "Indica el archivo PKCS#12 para firmar los PDF generados.",
-          "input": "Escribe o selecciona un archivo .p12 o .pfx existente con una clave de firma.",
+          "meaning": "Para firmar PDF se necesita un archivo PKCS#12 con un certificado y una clave privada RSA.",
+          "input": "Escribe la ruta de un archivo .p12 o .pfx existente o búscalo.",
           "required": "no",
           "default": "Vacío. No se solicita firma de PDF",
-          "validation": ""
+          "validation": "Una clave no admitida o una contraseña incorrecta detiene la ejecución antes de procesar las evidencias."
         },
         "browse_sign_cert": {
-          "meaning": "Indica el archivo PKCS#12 para firmar los PDF generados.",
-          "input": "Elige en el diálogo de Windows.",
+          "meaning": "Para firmar PDF se necesita un archivo PKCS#12 con un certificado y una clave privada RSA.",
+          "input": "Elige un archivo .p12 o .pfx.",
           "required": "button",
           "default": "",
-          "validation": ""
+          "validation": "Una clave no admitida o una contraseña incorrecta detiene la ejecución antes de procesar las evidencias."
         },
         "sign_pass": {
-          "meaning": "Abre el archivo PKCS#12 que se usa para firmar los PDF.",
+          "meaning": "Desbloquea el archivo PKCS#12 que contiene la clave privada RSA para firmar PDF.",
           "input": "Escribe la contraseña en el campo oculto cuando el archivo de firma la requiera.",
           "required": "no",
           "default": "Vacío",
-          "validation": ""
+          "validation": "Una clave no admitida o una contraseña incorrecta detiene la ejecución antes de procesar las evidencias."
         },
         "start": {
           "meaning": "Inicia la revisión. El botón queda desactivado si no hay ni ruta de evidencia ni carpeta de caso, o si la carpeta de salida está vacía en modo independiente.",
@@ -1056,7 +1056,9 @@
       "purpose": "Gestiona una autoridad certificadora (CA) interna, genera una solicitud de certificado o crea material de laboratorio reproducible. El registro de cada operación describe lo que hizo la aplicación.",
       "steps": [
         "Para Emitir, Revocar y CRL, abre primero la CA correspondiente. Abrir y Verificar también se pueden ejecutar por separado.",
-        "Indica la carpeta de ejecuciones. Para usar un token físico, escribe el módulo PKCS#11 y lista los tokens disponibles, o indica el módulo y el número de serie en el asistente.",
+        "Indica la carpeta de ejecuciones. Para usar un token físico, escribe el módulo PKCS#11 y lista los tokens disponibles, o indica el módulo y el número de serie en el asistente. Si cambias la ruta del módulo, vuelve a listar los tokens antes de introducir el PIN.",
+        "Al cambiar a una CSR se conservan los datos anteriores. Revisa el sujeto y los SAN antes de emitir. Cada campo vacío toma el valor de la CSR. Cada campo rellenado lo sustituye.",
+        "Un certificado tls-server necesita al menos un SAN de tipo DNS o IP, con o sin CSR.",
         "Elige un asistente, completa los campos de la operación y pulsa Ejecutar. Escribe las contraseñas y los PIN solo en los campos ocultos.",
         "Lee el resumen de la operación y usa los botones para consultar los archivos, el informe o los registros disponibles."
       ],
@@ -1112,15 +1114,15 @@
           "validation": ""
         },
         "token_module": {
-          "meaning": "Identifica la biblioteca que se usa al enumerar las ranuras de tokens físicos.",
-          "input": "Escribe la ruta de una biblioteca PKCS#11, como un archivo .dll en Windows.",
+          "meaning": "Define la ruta del módulo PKCS#11 para listar y elegir tokens. Al cambiar la ruta se conserva la lista anterior.",
+          "input": "Escribe la ruta de una biblioteca PKCS#11, como un archivo .dll en Windows. Si cambias la ruta del módulo, vuelve a listar los tokens antes de introducir el PIN.",
           "required": "yes",
           "default": "",
           "validation": "Obligatoria para listar tokens. La ruta debe apuntar a un módulo PKCS#11 que se pueda cargar."
         },
         "list_tokens": {
-          "meaning": "Enumera las ranuras y los números de serie de los tokens sin pedir un PIN.",
-          "input": "Pulsa tras indicar la ruta del módulo PKCS#11. Se desactiva durante una operación.",
+          "meaning": "Enumera las ranuras y los números de serie de los tokens sin pedir un PIN. Cambiar la ruta del módulo no actualiza la lista.",
+          "input": "Pulsa tras indicar la ruta del módulo PKCS#11. Se desactiva durante una operación. Si cambias la ruta del módulo, vuelve a listar los tokens antes de introducir el PIN.",
           "required": "button",
           "default": "",
           "validation": ""
@@ -1189,7 +1191,7 @@
           "validation": "Obligatorio al crear una raíz o importar una CA existente. Se rechaza un valor vacío."
         },
         "subject": {
-          "meaning": "Fija el nombre distinguido de una raíz nueva, una CSR o un certificado emitido con clave nueva. Al emitir desde una CSR, el campo puede quedar vacío.",
+          "meaning": "Define el nombre distinguido de una raíz, una CSR o un certificado. Al emitir desde una CSR, deja el campo vacío para conservar su sujeto. Si escribes uno, sustituyes el sujeto completo.",
           "input": "Separa por comas los pares ATRIBUTO=valor, p. ej., C=CO,O=Example,CN=Lab CA.",
           "required": "yes",
           "default": "",
@@ -1253,7 +1255,7 @@
         },
         "module": {
           "meaning": "Indica dónde está la biblioteca PKCS#11 para la clave en token de este asistente.",
-          "input": "Escribe la ruta del módulo o elige un token de la lista para copiar su módulo y número de serie.",
+          "input": "Escribe una ruta o elige un token para copiar su número de serie y la ruta actual del módulo. Vuelve a listar los tokens si cambias la ruta.",
           "required": "yes",
           "default": "",
           "validation": "El modo token requiere un módulo que pueda cargarse y un número de serie."
@@ -1266,8 +1268,8 @@
           "validation": "En modo token se rechaza un número de serie vacío y el módulo debe poder acceder al token."
         },
         "pick_token": {
-          "meaning": "Copia al asistente el número de serie de un token listado y el módulo con el que se enumeró.",
-          "input": "Selecciona un número de serie después de listar los tokens.",
+          "meaning": "Copia en el asistente el número de serie elegido y la ruta actual del módulo. La lista puede seguir mostrando tokens del módulo anterior.",
+          "input": "Selecciona un número de serie después de listar los tokens. Si cambias la ruta del módulo, vuelve a listar los tokens antes de introducir el PIN.",
           "required": "no",
           "default": "Sin selección",
           "validation": ""
@@ -1315,18 +1317,18 @@
           "validation": ""
         },
         "sans": {
-          "meaning": "Añade nombres alternativos del sujeto a una CSR o a un certificado emitido con clave nueva. Al emitir con el perfil tls-server y una clave nueva, hace falta al menos un SAN de tipo DNS o IP.",
+          "meaning": "Define los nombres alternativos del sujeto. Al emitir desde una CSR, deja el campo vacío para conservar sus SAN. Cualquier entrada sustituye la lista completa.",
           "input": "Escribe valores con prefijo dns:, ip:, email: o uri:, separados por comas o espacios, p. ej., dns:host.example.org.",
           "required": "no",
           "default": "Ningún SAN indicado en el formulario",
-          "validation": ""
+          "validation": "Un certificado tls-server necesita al menos un SAN de tipo DNS o IP, con o sin CSR."
         },
         "from_csr": {
           "meaning": "Usa una solicitud existente para emitir un certificado. El perfil examiner siempre crea una clave nueva en archivo.",
-          "input": "Marca la casilla en un perfil que ofrezca esta opción para habilitar el campo de ruta de la CSR.",
+          "input": "Marca la casilla para indicar la ruta de la CSR. Se conservan los datos anteriores. Revisa el sujeto y los SAN antes de emitir.",
           "required": "no",
           "default": "Desactivada",
-          "validation": ""
+          "validation": "Si el campo del sujeto o de los SAN está vacío, se usa el valor correspondiente de la CSR. Si está rellenado, lo sustituye."
         },
         "csr_file": {
           "meaning": "Identifica la solicitud existente al emitir desde una CSR.",
@@ -1441,14 +1443,14 @@
           "validation": ""
         },
         "tls_sans": {
-          "meaning": "Añade nombres alternativos del sujeto a una CSR o a un certificado emitido con clave nueva. Al emitir con el perfil tls-server y una clave nueva, hace falta al menos un SAN de tipo DNS o IP.",
+          "meaning": "Define los nombres alternativos del sujeto para el certificado del servidor.",
           "input": "Escribe valores con prefijo dns:, ip:, email: o uri:, separados por comas o espacios, p. ej., dns:host.example.org.",
           "required": "yes",
           "default": "",
-          "validation": "Sin CSR, tls-server requiere al menos un nombre DNS o una IP."
+          "validation": "Un certificado tls-server necesita al menos un SAN de tipo DNS o IP, con o sin CSR."
         },
         "csr_subject": {
-          "meaning": "Con una CSR existente, el campo del sujeto puede quedar vacío.",
+          "meaning": "Deja el campo vacío para conservar el sujeto de la CSR. Si escribes uno, sustituyes el sujeto completo.",
           "input": "Separa por comas los pares ATRIBUTO=valor, p. ej., C=CO,O=Example,CN=Lab CA.",
           "required": "no",
           "validation": "",
