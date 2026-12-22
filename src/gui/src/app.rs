@@ -37,6 +37,8 @@ enum Msg {
 pub struct HashInvApp {
     state: GuiState,
     rx: Option<Receiver<Msg>>,
+    /// `RunFinished`, held back until the worker's result arrives: the window stays locked until then.
+    final_event: Option<Event>,
     op_rx: Option<Receiver<OpResult>>,
     cancel: Arc<AtomicBool>,
     started: Option<Instant>,
@@ -163,6 +165,7 @@ impl HashInvApp {
         HashInvApp {
             state,
             rx: None,
+            final_event: None,
             op_rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             started: None,
@@ -292,8 +295,12 @@ impl HashInvApp {
         let Some(rx) = &self.rx else { return };
         loop {
             match rx.try_recv() {
+                Ok(Msg::Event(e @ Event::RunFinished { .. })) => self.final_event = Some(e),
                 Ok(Msg::Event(e)) => self.state.apply(&e),
                 Ok(Msg::Done(result)) => {
+                    if let Some(e) = self.final_event.take() {
+                        self.state.apply(&e);
+                    }
                     if let Err(e) = result {
                         self.state.fail(e);
                     }
@@ -301,6 +308,9 @@ impl HashInvApp {
                 }
                 Err(Empty) => return,
                 Err(Disconnected) => {
+                    if let Some(e) = self.final_event.take() {
+                        self.state.apply(&e);
+                    }
                     self.state.fail(catalog.label("worker_interrupted"));
                     break;
                 }
@@ -2761,6 +2771,42 @@ impl eframe::App for HashInvApp {
 mod launch_tests {
     use super::*;
     use crate::launch::parse_launch_args;
+
+    #[test]
+    fn the_window_stays_locked_until_the_result_arrives() {
+        for delivered in [true, false] {
+            let mut app = HashInvApp::new();
+            app.state.phase = crate::state::Phase::Running;
+            let (tx, rx) = channel();
+            app.rx = Some(rx);
+            tx.send(Msg::Event(Event::RunFinished {
+                items: 4,
+                bytes: 400,
+                errors: 0,
+                elapsed_ms: 8000,
+                high: 0,
+                medium: 0,
+                low: 0,
+                info: 0,
+                report_dir: "out/reports/R".into(),
+                log_dir: "out/logs/R".into(),
+                cancelled: false,
+            }))
+            .unwrap();
+            app.drain();
+            assert!(app.state.is_running() && !app.state.can_start() && app.rx.is_some());
+            if delivered {
+                tx.send(Msg::Done(Ok(RunSummary::default()))).unwrap();
+            }
+            drop(tx);
+            app.drain();
+            assert!(!app.state.is_running() && app.rx.is_none());
+            assert_eq!(
+                matches!(app.state.phase, crate::state::Phase::Failed(_)),
+                !delivered
+            );
+        }
+    }
 
     #[test]
     fn regression_window_drop_idle_and_running() {
