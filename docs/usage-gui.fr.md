@@ -13,6 +13,31 @@ et chaque opération de Créer ou de Listes de confiance est la commande `pki`, 
 correspondante, avec la même exécution auditée (`<out>/logs/<RUN-ID>/audit.jsonl`, `<out>/reports/<RUN-ID>/…`) et
 `"frontend": "gui"` dans `environment.json`.
 
+## Mode d'emploi (aide intégrée)
+
+Chaque onglet a un bouton **Mode d'emploi** dans la barre du haut, à côté des boutons d'onglet. Il ouvre un panneau
+au-dessus de la fenêtre avec l'aide de l'onglet courant : à quoi il sert, les étapes dans l'ordre, un tableau de chaque
+champ et bouton (son libellé tel qu'affiché, ce qu'il signifie, s'il est obligatoire et, s'il est facultatif, sa
+valeur par défaut, quoi saisir, ce qui le rend invalide), ce que l'onglet écrit et où, et le chemin du guide complet
+dans le dossier d'installation (`docs\quick-guide.fr.md`, dans la langue de l'interface). La liste des écrans en haut
+du panneau passe à l'aide d'un autre onglet. **Fermer** ou Échap le ferme. Dans le formulaire, les champs
+obligatoires se terminent par ` *`, et le survol d'un champ affiche la même signification. L'ouverture, le changement
+et la fermeture du panneau sont enregistrés dans le journal de la prochaine opération auditée (`ui_help_opened`, `ui_help_screen_selected`,
+`ui_help_guide_opened`, `ui_help_closed`). Le même texte, généré depuis les mêmes données, est dans
+[quick-guide.fr.md](quick-guide.fr.md) (« Aide intégrée »).
+
+```mermaid
+flowchart LR
+    B["Mode d'emploi<br/>(barre du haut, chaque onglet)"] --> P["Panneau d'aide<br/>onglet courant"]
+    P --> S["à quoi il sert / étapes"]
+    P --> F["tableau des champs<br/>libellé / sens / obligatoire/défaut / saisie / invalide si"]
+    P --> O["sorties<br/>reports/ + logs/"]
+    P --> G["docs\quick-guide*.md<br/>dans le dossier d'installation"]
+    D[("i18n/LANG.json<br/>section help")] --> P
+    D --> Q["tableaux du guide rapide<br/>(générés, testés)"]
+    D --> T["texte au survol et * sur<br/>les champs obligatoires"]
+```
+
 ## Analyser
 
 ![Onglet Analyser : l'exemple évalué au 2026-06-01, vue de la chaîne de leaf-revoked.crt](images/gui-analyze.png)
@@ -31,8 +56,8 @@ flowchart TD
 
 | Zone | Ce qu'elle fait |
 | --- | --- |
-| **1. Éléments de preuve** | *Ajouter des fichiers…* / *Ajouter un dossier…* (sélecteurs de Windows), glisser-déposer sur la fenêtre ou sur l'icône du `.exe`, ou saisir un chemin et appuyer sur Entrée. *Inclure les sous-dossiers* est coché par défaut. Retirez une entrée avec **x**. *Dossier de l'affaire* rattache l'exécution à un dossier partagé de l'affaire (voir [case-folder.md](case-folder.md), en anglais). |
-| **2. Vérification des certificats** | **Ancres de confiance** : la *Racine Rakvor* fournie, le *Magasin du système*, des fichiers de certificats racine (PEM, DER, PKCS#7) et des instantanés de listes de confiance de l'onglet Listes de confiance. Sans aucune ancre, chaque chaîne est déclarée non approuvée (un avertissement le dit). **Évaluer à** : *maintenant*, une *date* (`2026-06-01` ou `2026-06-01T12:00:00Z`) ou l'*heure de signature* de l'objet. **Usage** : any, tls-server, tls-client, code-signing, document-signing, email, timestamping. **Fichiers CRL** et **Réponses OCSP** : sources de révocation qui s'ajoutent à celles trouvées parmi les éléments. **Révocation en ligne** : télécharge les CRL et OCSP depuis les URL des certificats ; désactivée par défaut, et chaque téléchargement (URL, heure, statut HTTP, SHA-256 de la réponse) est écrit dans le journal d'audit et dans le `chain.json` de l'élément. **Mot de passe PKCS#12** : ouvre les éléments `.p12`/`.pfx` et les clés chiffrées (voir *Secrets* ci-dessous). Ils correspondent un à un à `--anchor`, `--at`, `--purpose`, `--crl`, `--ocsp`, `--online` et au mot de passe PKCS#12 d'`analyze`. |
+| **1. Éléments de preuve** | *Ajouter des fichiers…* / *Ajouter un dossier…* (sélecteurs de Windows), glisser-déposer sur la fenêtre ou sur l'icône du `.exe`, ou saisir un chemin et appuyer sur Entrée. *Inclure les sous-dossiers* est coché par défaut. Retirez une entrée avec **x**. *Dossier de l'affaire* rattache l'exécution à un dossier partagé de l'affaire (voir [case-folder.md](case-folder.md), en anglais). Sans `case.json`, la référence est obligatoire. L’analyse crée alors une affaire dans ce dossier. |
+| **2. Vérification des certificats** | **Ancres de confiance** : la *Racine Rakvor* fournie, le *Magasin du système* (hors Windows), des fichiers de certificats racine (PEM, DER, PKCS#7) et des instantanés de listes de confiance de l'onglet Listes de confiance. Sous Windows en v0.1, laissez Magasin du système décoché. Exportez la racine et ajoutez le fichier comme ancre. Sans aucune ancre, chaque chaîne est déclarée non approuvée (un avertissement le dit). **Évaluer à** : *maintenant*, une *date* (`2026-06-01` ou `2026-06-01T12:00:00Z`) ou l'*heure de signature* de l'objet. **Usage** : any, tls-server, tls-client, code-signing, document-signing, email, timestamping. **Fichiers CRL** et **Réponses OCSP** : sources de révocation qui s'ajoutent à celles trouvées parmi les éléments. **Révocation en ligne** : télécharge les CRL et OCSP depuis les URL des certificats ; désactivée par défaut, et chaque téléchargement (URL, heure, statut HTTP, SHA-256 de la réponse) est écrit dans le journal d'audit et dans le `chain.json` de l'élément. **Mot de passe PKCS#12** : ouvre les éléments `.p12`/`.pfx` et les clés chiffrées (voir *Secrets* ci-dessous). Ils correspondent un à un à `--anchor`, `--at`, `--purpose`, `--crl`, `--ocsp`, `--online` et au mot de passe PKCS#12 d'`analyze`. |
 | **3. Algorithmes d'empreinte** | Cochez-en un ou deux ; quand deux sont cochés les autres sont désactivés, et le dernier ne peut pas être décoché. |
 | **4. Rapports** | Langue des rapports (une ou les trois), dossier de sortie (verrouillé sur le dossier de l'affaire s'il y en a un), expert, référence du dossier. |
 | **5. Confiance** | Fiche de traçabilité (Colombie / France), horodatage de confiance (adresse de la TSA modifiable), certificat de signature des rapports et son mot de passe. |
@@ -63,7 +88,7 @@ rapport** et **Ouvrir le dossier des journaux**.
 | Assistant | Commande | Remarques |
 | --- | --- | --- |
 | **Nouvelle racine** | `pki init-root` | Dossier nouveau (vide), identifiant de l'AC, sujet, type de clé (par défaut rsa-4096), validité (par défaut 7300 jours). Clé dans un **fichier chiffré** (mot de passe deux fois) ou sur un **jeton** (module, numéro de série, libellé, PIN). Une racine sur jeton exige de cocher **Je confirme : créer la clé RACINE sur ce jeton** (`--confirm-root`). La nouvelle AC est ouverte. |
-| **Importer une AC existante** | `pki import` | Place sous gestion, dans un nouveau dossier, un certificat d'AC et sa clé (fichier chiffré ou identifiant de clé sur le jeton). Après l'émission d'un intermédiaire, cet assistant est prérempli avec son certificat et son fichier de clé. |
+| **Importer une AC existante** | `pki import` | Enregistre le certificat de l’AC et une référence au fichier de clé ou à la clé du jeton. Pour un jeton, seule la clé publique est vérifiée. Après l'émission d'un intermédiaire, cet assistant est prérempli avec son certificat et son fichier de clé. |
 | **Émettre** | `pki issue` | Profil : intermediate, code-signing, examiner, tsa, tls-server ; **client-internal est affiché désactivé** avec sa raison (il attend la PC/DPC, rv-certcheck#2). Sujet, SAN (`dns:`, `ip:`, `email:`, `uri:` ; **tls-server exige un SAN dns: ou ip:**), validité (par défaut 825 jours), une nouvelle clé (fichier ou jeton) ou un CSR, et le mot de passe ou le PIN de la clé de l'AC. Le type de clé suit le profil quand celui-ci change (p-384 intermediate, p-256 tsa / tls-server, rsa-3072 code-signing / examiner). **examiner** demande aussi le mot de passe du `.p12` (deux fois), utilise toujours une nouvelle clé dans un fichier et refuse une clé EC ou Ed25519 : le `.p12` est ce que charge `rv-hashinv --sign-cert`, et rv-hashinv ne signe qu'en RSA (`--allow-non-rsa-examiner` de la CLI n'a pas d'équivalent dans la GUI). |
 | **Révoquer** | `pki revoke` | Choisissez un certificat émis et une raison RFC 5280 ; facultativement une heure de révocation. Publiez-la avec une CRL. |
 | **CRL** | `pki crl` | Prochaine mise à jour en jours (par défaut 30) et le mot de passe ou le PIN de la clé de l'AC. |

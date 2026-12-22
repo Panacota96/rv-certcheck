@@ -13,6 +13,30 @@ operación de Crear o de Listas de confianza es el comando `pki`, `csr`, `lab`, 
 con la misma ejecución auditada (`<out>/logs/<RUN-ID>/audit.jsonl`, `<out>/reports/<RUN-ID>/…`) y `"frontend": "gui"`
 en `environment.json`.
 
+## Cómo usar (ayuda en la aplicación)
+
+Cada pestaña tiene un botón **Cómo usar** en la barra superior, junto a los botones de las pestañas. Abre un panel
+sobre la ventana con la ayuda de la pestaña actual: para qué sirve, los pasos en orden, una tabla de cada campo y
+botón (su etiqueta tal como se ve, qué significa, si es obligatorio y, si es opcional, su valor por defecto, qué
+escribir, qué lo hace no válido), qué escribe la pestaña y dónde, y la ruta de la guía completa en la carpeta de
+instalación (`docs\quick-guide.es.md`, en el idioma de la interfaz). La lista de pantallas arriba del panel cambia a la
+ayuda de otra pestaña. **Cerrar** o Escape lo cierra. En el propio formulario, los campos obligatorios terminan en
+` *`, y al pasar el ratón sobre un campo se ve el mismo significado. Abrir, cambiar y cerrar el panel queda en el
+registro de la próxima operación auditada (`ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed`). El
+mismo texto, generado desde los mismos datos, está en [quick-guide.es.md](quick-guide.es.md) ("Ayuda en la aplicación").
+
+```mermaid
+flowchart LR
+    B["Cómo usar<br/>(barra superior, cada pestaña)"] --> P["Panel de ayuda<br/>pestaña actual"]
+    P --> S["para qué sirve / pasos"]
+    P --> F["tabla de campos<br/>etiqueta / significado / obligatorio/defecto / qué escribir / no válido si"]
+    P --> O["salidas<br/>reports/ + logs/"]
+    P --> G["docs\quick-guide*.md<br/>en la carpeta de instalación"]
+    D[("i18n/LANG.json<br/>sección help")] --> P
+    D --> Q["tablas de la guía rápida<br/>(generadas, probadas)"]
+    D --> T["texto al pasar el ratón y * en<br/>los campos obligatorios"]
+```
+
 ## Analizar
 
 ![Pestaña Analizar: la muestra evaluada el 2026-06-01, vista de la cadena de leaf-revoked.crt](images/gui-analyze.png)
@@ -31,8 +55,8 @@ flowchart TD
 
 | Zona | Qué hace |
 | --- | --- |
-| **1. Evidencia** | *Agregar archivos…* / *Agregar carpeta…* (selectores de Windows), arrastrar y soltar en la ventana o en el icono del `.exe`, o escribir una ruta y pulsar Enter. *Incluir subcarpetas* está activada por defecto. Quite una entrada con **x**. *Carpeta del caso* vincula la ejecución a una carpeta compartida del caso (ver [case-folder.md](case-folder.md), en inglés). |
-| **2. Verificación de certificados** | **Anclas de confianza**: la *Raíz Rakvor* incluida, el *Almacén del sistema*, archivos de certificados raíz (PEM, DER, PKCS#7) e instantáneas de listas de confianza de la pestaña Listas de confianza. Sin ningún ancla, cada cadena se informa como no confiable (una advertencia lo indica). **Evaluar en**: *ahora*, una *fecha* (`2026-06-01` o `2026-06-01T12:00:00Z`) o la *hora de firma* del objeto. **Propósito**: any, tls-server, tls-client, code-signing, document-signing, email, timestamping. **Archivos CRL** y **Respuestas OCSP**: fuentes de revocación que se suman a las encontradas entre la evidencia. **Revocación en línea**: descarga CRL y OCSP desde las URL de los certificados; desactivada por defecto, y cada descarga (URL, hora, estado HTTP, SHA-256 de la respuesta) se escribe en el log de auditoría y en el `chain.json` del elemento. **Contraseña PKCS#12**: abre los elementos `.p12`/`.pfx` y las claves cifradas (ver *Secretos* abajo). Corresponden uno a uno a `--anchor`, `--at`, `--purpose`, `--crl`, `--ocsp`, `--online` y la contraseña PKCS#12 de `analyze`. |
+| **1. Evidencia** | *Agregar archivos…* / *Agregar carpeta…* (selectores de Windows), arrastrar y soltar en la ventana o en el icono del `.exe`, o escribir una ruta y pulsar Enter. *Incluir subcarpetas* está activada por defecto. Quite una entrada con **x**. *Carpeta del caso* vincula la ejecución a una carpeta compartida del caso (ver [case-folder.md](case-folder.md), en inglés). Si falta `case.json`, el ID es obligatorio. Al iniciar el análisis se crea un caso allí. |
+| **2. Verificación de certificados** | **Anclas de confianza**: la *Raíz Rakvor* incluida, el *Almacén del sistema* (fuera de Windows), archivos de certificados raíz (PEM, DER, PKCS#7) e instantáneas de listas de confianza de la pestaña Listas de confianza. En Windows con la versión 0.1, deja desmarcado Almacén del sistema. Exporta la raíz y añade el archivo como ancla. Sin ningún ancla, cada cadena se informa como no confiable (una advertencia lo indica). **Evaluar en**: *ahora*, una *fecha* (`2026-06-01` o `2026-06-01T12:00:00Z`) o la *hora de firma* del objeto. **Propósito**: any, tls-server, tls-client, code-signing, document-signing, email, timestamping. **Archivos CRL** y **Respuestas OCSP**: fuentes de revocación que se suman a las encontradas entre la evidencia. **Revocación en línea**: descarga CRL y OCSP desde las URL de los certificados; desactivada por defecto, y cada descarga (URL, hora, estado HTTP, SHA-256 de la respuesta) se escribe en el log de auditoría y en el `chain.json` del elemento. **Contraseña PKCS#12**: abre los elementos `.p12`/`.pfx` y las claves cifradas (ver *Secretos* abajo). Corresponden uno a uno a `--anchor`, `--at`, `--purpose`, `--crl`, `--ocsp`, `--online` y la contraseña PKCS#12 de `analyze`. |
 | **3. Algoritmos de hash** | Marque uno o dos; con dos marcados los demás se desactivan, y el último no se puede desmarcar. |
 | **4. Informes** | Idioma de los informes (uno o los tres), carpeta de salida (bloqueada en la carpeta del caso cuando hay una), perito, ID del caso. |
 | **5. Confianza** | Formato de custodia (Colombia / Francia), sello de tiempo confiable (dirección de la TSA editable), certificado de firma de los informes y su contraseña. |
@@ -63,7 +87,7 @@ carpeta de logs**.
 | Asistente | Comando | Notas |
 | --- | --- | --- |
 | **Nueva raíz** | `pki init-root` | Carpeta nueva (vacía), id de la CA, sujeto, tipo de clave (por defecto rsa-4096), validez (por defecto 7300 días). Clave en un **archivo cifrado** (contraseña dos veces) o en un **token** (módulo, serial, etiqueta, PIN). Una raíz en token exige marcar **Confirmo: crear la clave RAÍZ en este token** (`--confirm-root`). La nueva CA queda abierta. |
-| **Importar CA existente** | `pki import` | Pone bajo gestión, en una carpeta nueva, un certificado de CA y su clave (archivo cifrado o id de clave en el token). Tras emitir un intermedio, este asistente se rellena con su certificado y su archivo de clave. |
+| **Importar CA existente** | `pki import` | Registra el certificado de CA y una referencia al archivo de clave o a la clave del token. Con un token solo se comprueba la clave pública. Tras emitir un intermedio, este asistente se rellena con su certificado y su archivo de clave. |
 | **Emitir** | `pki issue` | Perfil: intermediate, code-signing, examiner, tsa, tls-server; **client-internal aparece desactivado** con su motivo (espera la CP/CPS, rv-certcheck#2). Sujeto, SAN (`dns:`, `ip:`, `email:`, `uri:`; **tls-server necesita un SAN dns: o ip:**), validez (por defecto 825 días), una clave nueva (archivo o token) o un CSR, y la contraseña o el PIN de la clave de la CA. El tipo de clave sigue al perfil cuando este cambia (p-384 intermediate, p-256 tsa / tls-server, rsa-3072 code-signing / examiner). **examiner** pide además la contraseña del `.p12` (dos veces), usa siempre una clave nueva en archivo y rechaza una clave EC o Ed25519: el `.p12` es lo que carga `rv-hashinv --sign-cert`, y rv-hashinv firma solo con RSA (`--allow-non-rsa-examiner` de la CLI no tiene equivalente en la GUI). |
 | **Revocar** | `pki revoke` | Elija un certificado emitido y un motivo RFC 5280; opcionalmente una hora de revocación. Publíquelo con una CRL. |
 | **CRL** | `pki crl` | Próxima actualización en días (por defecto 30) y la contraseña o el PIN de la clave de la CA. |

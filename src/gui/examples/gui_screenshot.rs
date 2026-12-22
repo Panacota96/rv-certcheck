@@ -1,6 +1,6 @@
 //! Renders the window headless (no display, no GPU) to a PNG, for the documentation:
 //!
-//!     cargo run -p rv-certcheck-gui --example gui_screenshot -- docs/images/gui-analyze.png analyze [en|es|fr]
+//!     cargo run -p rv-certcheck-gui --example gui_screenshot -- docs/images/gui-analyze.png analyze [en|es|fr] [help]
 //!     cargo run -p rv-certcheck-gui --example gui_screenshot -- docs/images/gui-create.png create [en|es|fr]
 //!
 //! `analyze` runs the sample (`examples/sample/evidence`, anchor `anchors/rakvor-lab-root.crt`, judged at
@@ -235,6 +235,7 @@ fn main() {
     let target = PathBuf::from(args.next().unwrap_or_else(|| "gui.png".into()));
     let mode = args.next().unwrap_or_else(|| "analyze".into());
     let ui_lang = args.next().unwrap_or_else(|| "en".into());
+    let show_help = args.any(|arg| arg == "help");
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -243,10 +244,18 @@ fn main() {
     let _ = std::fs::remove_dir_all(&out);
     let mut s = match mode.as_str() {
         "create" => create_state(&out),
+        "trust_lists" => GuiState {
+            tab: Tab::TrustLists,
+            ..Default::default()
+        },
         _ => analyze_state(&root, &out),
     };
     s.set_ui_lang(&ui_lang);
     let mut app = HashInvApp::from_state(s);
+    if show_help {
+        let screen = app.state().tab.name();
+        app.help_mut().open(screen);
+    }
 
     let ctx = egui::Context::default();
     let mut textures: HashMap<TextureId, Tex> = HashMap::new();

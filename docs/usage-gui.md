@@ -10,6 +10,30 @@ Every tab calls the same engine as the command line: an Analyze run is `rv-certc
 Trust-lists operation is the matching `pki`, `csr`, `lab`, `tokens` or `trust-list` command, with the same audited
 run (`<out>/logs/<RUN-ID>/audit.jsonl`, `<out>/reports/<RUN-ID>/…`) and `"frontend": "gui"` in `environment.json`.
 
+## How to use (help in the app)
+
+Every tab has a **How to use** button in the top bar, next to the tab buttons. It opens a panel over the window with
+the help of the current tab: what the tab is for, the steps in order, a table of every field and button (its label
+as shown, what it means, whether it is required, and the default when it is optional, what to enter, what makes it
+invalid), what the tab writes and where, and the path of the full guide in the install folder
+(`docs\quick-guide.md`, in the interface language). The screen list at the top of the panel switches to the help of
+another tab. **Close** or Escape closes it. In the form itself, required fields end with ` *`, and hovering over a
+field shows the same meaning text. Opening, switching and closing the panel are recorded in the queue for the next audited operation
+(`ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed`). The same text, generated
+from the same data, is in [quick-guide.md](quick-guide.md) ("In-app help").
+
+```mermaid
+flowchart LR
+    B["How to use<br/>(top bar, every tab)"] --> P["Help panel<br/>current tab"]
+    P --> S["purpose / steps"]
+    P --> F["fields table<br/>label / meaning / required/default / input / invalid when"]
+    P --> O["outputs<br/>reports/ + logs/"]
+    P --> G["docs\quick-guide*.md<br/>in the install folder"]
+    D[("i18n/LANG.json<br/>section help")] --> P
+    D --> Q["quick guide tables<br/>(generated, tested)"]
+    D --> T["hover text and * on<br/>required fields"]
+```
+
 ## Analyze
 
 ![Analyze tab: the sample judged at 2026-06-01, chain view of leaf-revoked.crt](images/gui-analyze.png)
@@ -28,8 +52,8 @@ flowchart TD
 
 | Area | What it does |
 | --- | --- |
-| **1. Evidence** | *Add files…* / *Add folder…* (Windows pickers), drag and drop onto the window or the `.exe` icon, or type a path and press Enter. *Include subfolders* is on by default. Remove an entry with **x**. *Case folder* links the run to a shared case folder (see [case-folder.md](case-folder.md)). |
-| **2. Certificate checks** | **Trust anchors**: the bundled *Rakvor root*, the *System store*, root certificate files (PEM, DER, PKCS#7), and trust-list snapshots from the Trust lists tab. With no anchor every chain is reported as untrusted (a warning says so). **Judge at**: *now*, a *date* (`2026-06-01` or `2026-06-01T12:00:00Z`) or the object's *signing time*. **Purpose**: any, tls-server, tls-client, code-signing, document-signing, email, timestamping. **CRL files** and **OCSP responses**: revocation sources added to those found among the evidence. **Online revocation**: fetches CRLs and OCSP from the certificates' URLs; off by default, and every fetch (URL, time, HTTP status, response SHA-256) is written to the audit log and to the item's `chain.json`. **PKCS#12 password**: opens `.p12`/`.pfx` items and encrypted keys (see *Secrets* below). These map one to one to `--anchor`, `--at`, `--purpose`, `--crl`, `--ocsp`, `--online` and the PKCS#12 password of `analyze`. |
+| **1. Evidence** | *Add files…* / *Add folder…* (Windows pickers), drag and drop onto the window or the `.exe` icon, or type a path and press Enter. *Include subfolders* is on by default. Remove an entry with **x**. *Case folder* links the run to a shared case folder (see [case-folder.md](case-folder.md)). Without `case.json`, a case ID is required. Starting the run creates a case there. |
+| **2. Certificate checks** | **Trust anchors**: the bundled *Rakvor root*, the *System store* (outside Windows), root certificate files (PEM, DER, PKCS#7), and trust-list snapshots from the Trust lists tab. On Windows with v0.1, leave System store off. Export the root and add it as a file anchor. With no anchor every chain is reported as untrusted (a warning says so). **Judge at**: *now*, a *date* (`2026-06-01` or `2026-06-01T12:00:00Z`) or the object's *signing time*. **Purpose**: any, tls-server, tls-client, code-signing, document-signing, email, timestamping. **CRL files** and **OCSP responses**: revocation sources added to those found among the evidence. **Online revocation**: fetches CRLs and OCSP from the certificates' URLs; off by default, and every fetch (URL, time, HTTP status, response SHA-256) is written to the audit log and to the item's `chain.json`. **PKCS#12 password**: opens `.p12`/`.pfx` items and encrypted keys (see *Secrets* below). These map one to one to `--anchor`, `--at`, `--purpose`, `--crl`, `--ocsp`, `--online` and the PKCS#12 password of `analyze`. |
 | **3. Hash algorithms** | Tick one or two; when two are ticked the others are disabled, and the last one cannot be unticked. |
 | **4. Reports** | Report language (one or all three), output folder (locked to the case folder when one is set), examiner, case ID. |
 | **5. Trust** | Custody form (Colombia / France), trusted timestamp (TSA address editable), report-signing certificate and its password. |
@@ -57,7 +81,7 @@ shows the summary, every file written with its SHA-256, **Open folder**, **Open 
 | Wizard | Command | Notes |
 | --- | --- | --- |
 | **New root** | `pki init-root` | New (empty) folder, CA id, subject, key type (default rsa-4096), validity (default 7300 days). Key in an **encrypted file** (password twice) or on a **token** (module, serial, label, PIN). A token root requires ticking **I confirm: create the ROOT key on this token** (`--confirm-root`). The new CA is opened. |
-| **Import existing CA** | `pki import` | Brings a CA certificate and its key (encrypted file or token key id) under management in a new folder. After an intermediate is issued, this wizard is pre-filled with its certificate and key file. |
+| **Import existing CA** | `pki import` | Registers the CA certificate and a reference to a key file or token key. Token import checks the public key only. After an intermediate is issued, this wizard is pre-filled with its certificate and key file. |
 | **Issue** | `pki issue` | Profile: intermediate, code-signing, examiner, tsa, tls-server; **client-internal is shown disabled** with its reason (it waits for the CP/CPS, rv-certcheck#2). Subject, SANs (`dns:`, `ip:`, `email:`, `uri:`; **tls-server needs a dns: or ip: SAN**), validity (default 825 days), a new key (file or token) or a CSR, and the CA key's password or PIN. The key type follows the profile when it changes (p-384 intermediate, p-256 tsa / tls-server, rsa-3072 code-signing / examiner). **examiner** also asks for the `.p12` password (twice), always uses a new file key, and refuses an EC or Ed25519 key: the `.p12` is what `rv-hashinv --sign-cert` loads, and rv-hashinv signs with RSA only (the CLI's `--allow-non-rsa-examiner` has no GUI equivalent). |
 | **Revoke** | `pki revoke` | Pick an issued certificate and an RFC 5280 reason; optionally a revocation time. Publish it with a CRL. |
 | **CRL** | `pki crl` | Next update in days (default 30) and the CA key's password or PIN. |

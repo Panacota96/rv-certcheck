@@ -2,6 +2,7 @@
 //! layer, on worker threads. Rakvor dark theme; interface language EN/ES/FR switchable at any time (texts from
 //! i18n "ui"). Masked fields are drawn as password edits over `MaskedField::buffer`.
 
+use crate::help::Help;
 use crate::state::chain::{Badge, cert_fields};
 use crate::state::create::{KeyForm, KeyMode, OpResult, PreparedOp, Wizard, profile_choices};
 use crate::state::trust::anchor_spec;
@@ -43,6 +44,7 @@ pub struct HashInvApp {
     create_notice: Option<String>,
     trust_notice: Option<String>,
     themed: bool,
+    help: Help,
     /// Case folder being typed; applied (and audited) when the field loses focus.
     case_entry: String,
 }
@@ -69,10 +71,14 @@ pub fn apply_theme(ctx: &egui::Context) {
 
 /// A file or folder picker button (Windows); elsewhere nothing is drawn and paths are typed.
 #[allow(unused_variables)]
-fn browse(ui: &mut egui::Ui, label: &str, folder: bool) -> Option<PathBuf> {
+fn browse(
+    ui: &mut egui::Ui,
+    folder: bool,
+    draw: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        if ui.button(label).clicked() {
+        if draw(ui).clicked() {
             return if folder {
                 rfd::FileDialog::new().pick_folder()
             } else {
@@ -103,9 +109,9 @@ fn entry(ui: &mut egui::Ui, s: &mut String, hint: &str, width: f32) -> egui::Res
     )
 }
 
-fn section_title(ui: &mut egui::Ui, text: String) {
+fn section_title(ui: &mut egui::Ui, text: String) -> egui::Response {
     ui.add_space(6.0);
-    ui.label(egui::RichText::new(text).color(CYAN).strong().size(15.0));
+    ui.label(egui::RichText::new(text).color(CYAN).strong().size(15.0))
 }
 
 fn badge(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
@@ -136,14 +142,15 @@ fn open_path(p: &Path) {
     let _ = std::process::Command::new("xdg-open").arg(p).spawn();
 }
 
-fn key_type_combo(ui: &mut egui::Ui, id: &str, k: &mut KeySpec) {
+fn key_type_combo(ui: &mut egui::Ui, id: &str, k: &mut KeySpec) -> egui::Response {
     egui::ComboBox::from_id_salt(id)
         .selected_text(k.name())
         .show_ui(ui, |ui| {
             for s in KeySpec::ALL {
                 ui.selectable_value(k, s, s.name());
             }
-        });
+        })
+        .response
 }
 
 impl HashInvApp {
@@ -163,6 +170,10 @@ impl HashInvApp {
             create_notice: None,
             trust_notice: None,
             themed: false,
+            help: Help::new(
+                |lang| rv_certcheck_core::i18n::catalog(lang).root(),
+                crate::help_fields::SCREENS,
+            ),
             case_entry: String::new(),
         }
     }
@@ -357,6 +368,7 @@ impl HashInvApp {
                     self.state.set_tab(t);
                 }
             }
+            self.help.how_to_use(ui, self.state.tab.name());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let current = UI_LANGS
                     .iter()
@@ -364,19 +376,25 @@ impl HashInvApp {
                     .map(|(_, v)| *v)
                     .unwrap_or("English");
                 let mut chosen = None;
-                egui::ComboBox::from_id_salt("ui-lang")
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        for (k, v) in UI_LANGS {
-                            if ui.selectable_label(self.state.ui_lang == k, v).clicked() {
-                                chosen = Some(k);
+                self.help.field_tip(
+                    egui::ComboBox::from_id_salt("ui-lang")
+                        .selected_text(current)
+                        .show_ui(ui, |ui| {
+                            for (k, v) in UI_LANGS {
+                                if ui.selectable_label(self.state.ui_lang == k, v).clicked() {
+                                    chosen = Some(k);
+                                }
                             }
-                        }
-                    });
+                        })
+                        .response,
+                    "analyze",
+                    "ui_lang",
+                );
                 if let Some(k) = chosen {
                     self.state.set_ui_lang(k);
+                    self.help.set_lang(&self.state.ui_lang);
                 }
-                ui.label(c.ui("ui_lang"));
+                ui.label(self.help.field_label("analyze", "ui_lang"));
                 ui.weak(format!("v{}", TOOL_VERSION));
             });
         });
@@ -408,20 +426,40 @@ impl HashInvApp {
         ui.horizontal(|ui| {
             #[cfg(windows)]
             {
-                if ui.button(t("add_files")).clicked()
+                if self
+                    .help
+                    .field_tip(ui.button(t("add_files")), "analyze", "add_files")
+                    .clicked()
                     && let Some(files) = rfd::FileDialog::new().pick_files()
                 {
                     for f in files {
                         self.state.add_input(f);
                     }
                 }
-                if let Some(d) = browse(ui, &t("add_folder"), true) {
+                if let Some(d) = browse(ui, true, |ui| {
+                    self.help
+                        .field_tip(ui.button(t("add_folder")), "analyze", "add_folder")
+                }) {
                     self.state.add_input(d);
                 }
             }
-            let r = entry(ui, &mut self.state.path_entry, &t("path_hint"), 280.0);
+            let r = self.help.field_tip(
+                entry(
+                    ui,
+                    &mut self.state.path_entry,
+                    &self.help.field_label("analyze", "evidence_path"),
+                    280.0,
+                ),
+                "analyze",
+                "evidence_path",
+            );
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button(t("add_path")).clicked() || enter {
+            if self
+                .help
+                .field_tip(ui.button(t("add_path")), "analyze", "add_path")
+                .clicked()
+                || enter
+            {
                 self.state.add_typed_path();
             }
         });
@@ -446,7 +484,11 @@ impl HashInvApp {
                 }
                 for (i, p) in self.state.inputs.iter().enumerate() {
                     ui.horizontal(|ui| {
-                        if ui.small_button("x").clicked() {
+                        if self
+                            .help
+                            .field_tip(ui.small_button("x"), "analyze", "remove_input")
+                            .clicked()
+                        {
                             remove = Some(i);
                         }
                         ui.monospace(p.display().to_string());
@@ -457,17 +499,32 @@ impl HashInvApp {
             self.state.remove_input(i);
         }
         let mut rec = self.state.recursive;
-        if ui.checkbox(&mut rec, t("subfolders")).changed() {
+        if self
+            .help
+            .field_tip(
+                ui.checkbox(&mut rec, t("subfolders")),
+                "analyze",
+                "subfolders",
+            )
+            .changed()
+        {
             self.state.set_recursive(rec);
         }
         ui.horizontal(|ui| {
-            ui.label(t("case_dir"));
-            let r = entry(ui, &mut self.case_entry, &t("case_dir_hint"), 260.0);
+            ui.label(self.help.field_label("analyze", "case_dir"));
+            let r = self.help.field_tip(
+                entry(ui, &mut self.case_entry, &t("case_dir_hint"), 260.0),
+                "analyze",
+                "case_dir",
+            );
             if r.lost_focus() {
                 let e = self.case_entry.clone();
                 self.state.set_case_dir(&e);
             }
-            if let Some(d) = browse(ui, &t("browse"), true) {
+            if let Some(d) = browse(ui, true, |ui| {
+                self.help
+                    .field_tip(ui.button(t("browse")), "analyze", "browse_case_dir")
+            }) {
                 self.case_entry = d.display().to_string();
                 let e = self.case_entry.clone();
                 self.state.set_case_dir(&e);
@@ -475,15 +532,17 @@ impl HashInvApp {
         });
     }
 
-    fn file_list(ui: &mut egui::Ui, id: &str, files: &[PathBuf], empty: &str) -> Option<usize> {
+    fn file_list(
+        ui: &mut egui::Ui,
+        id: &str,
+        files: &[PathBuf],
+        draw_remove: impl Fn(&mut egui::Ui) -> egui::Response,
+    ) -> Option<usize> {
         let mut remove = None;
         ui.push_id(id, |ui| {
-            if files.is_empty() {
-                ui.weak(empty);
-            }
             for (i, p) in files.iter().enumerate() {
                 ui.horizontal(|ui| {
-                    if ui.small_button("x").clicked() {
+                    if draw_remove(ui).clicked() {
                         remove = Some(i);
                     }
                     ui.monospace(p.display().to_string());
@@ -501,36 +560,71 @@ impl HashInvApp {
         ui.label(egui::RichText::new(t("anchors")).strong());
         ui.horizontal_wrapped(|ui| {
             let mut on = self.state.analysis.anchor_rakvor;
-            if ui.checkbox(&mut on, t("anchor_rakvor")).changed() {
+            if self
+                .help
+                .field_tip(
+                    ui.checkbox(&mut on, t("anchor_rakvor")),
+                    "analyze",
+                    "anchor_rakvor",
+                )
+                .changed()
+            {
                 self.state.set_anchor_builtin("rakvor", on);
             }
             let mut on = self.state.analysis.anchor_system;
-            if ui.checkbox(&mut on, t("anchor_system")).changed() {
+            if self
+                .help
+                .field_tip(
+                    ui.checkbox(&mut on, t("anchor_system")),
+                    "analyze",
+                    "anchor_system",
+                )
+                .changed()
+            {
                 self.state.set_anchor_builtin("system", on);
             }
         });
         ui.horizontal(|ui| {
-            let r = entry(
-                ui,
-                &mut self.state.anchor_entry,
-                &t("anchor_file_hint"),
-                280.0,
+            let r = self.help.field_tip(
+                entry(
+                    ui,
+                    &mut self.state.anchor_entry,
+                    &self.help.field_label("analyze", "anchor_file"),
+                    280.0,
+                ),
+                "analyze",
+                "anchor_file",
             );
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button(t("add_path")).clicked() || enter {
+            if self
+                .help
+                .field_tip(ui.button(t("add_path")), "analyze", "add_anchor")
+                .clicked()
+                || enter
+            {
                 self.state.add_anchor_file(None);
             }
-            if let Some(p) = browse(ui, &t("browse"), false) {
+            if let Some(p) = browse(ui, false, |ui| {
+                self.help
+                    .field_tip(ui.button(t("browse")), "analyze", "browse_anchor_file")
+            }) {
                 self.state.add_anchor_file(Some(p));
             }
         });
-        if let Some(i) = Self::file_list(ui, "anchors", &self.state.analysis.anchor_files, "") {
+        if let Some(i) = Self::file_list(ui, "anchors", &self.state.analysis.anchor_files, |ui| {
+            self.help
+                .field_tip(ui.small_button("x"), "analyze", "remove_anchor_file")
+        }) {
             self.state.remove_anchor_file(i);
         }
         let lists = self.state.analysis.anchor_lists.clone();
         for l in &lists {
             ui.horizontal(|ui| {
-                if ui.small_button("x").clicked() {
+                if self
+                    .help
+                    .field_tip(ui.small_button("x"), "analyze", "remove_anchor_list")
+                    .clicked()
+                {
                     self.state.set_anchor_list(l, false);
                 }
                 ui.monospace(l);
@@ -538,16 +632,21 @@ impl HashInvApp {
         }
         if !self.state.trust.snapshots.is_empty() {
             let mut chosen = None;
-            egui::ComboBox::from_id_salt("anchor-tl")
-                .selected_text(t("anchor_tl"))
-                .show_ui(ui, |ui| {
-                    for s in &self.state.trust.snapshots {
-                        let spec = anchor_spec(s);
-                        if ui.selectable_label(lists.contains(&spec), &spec).clicked() {
-                            chosen = Some(spec);
+            self.help.field_tip(
+                egui::ComboBox::from_id_salt("anchor-tl")
+                    .selected_text(self.help.field_label("analyze", "anchor_tl"))
+                    .show_ui(ui, |ui| {
+                        for s in &self.state.trust.snapshots {
+                            let spec = anchor_spec(s);
+                            if ui.selectable_label(lists.contains(&spec), &spec).clicked() {
+                                chosen = Some(spec);
+                            }
                         }
-                    }
-                });
+                    })
+                    .response,
+                "analyze",
+                "anchor_tl",
+            );
             if let Some(s) = chosen {
                 self.state.set_anchor_list(&s, true);
             }
@@ -570,14 +669,30 @@ impl HashInvApp {
                 ui.horizontal(|ui| {
                     let mut at = self.state.analysis.at;
                     let mut date = self.state.analysis.at_date.clone();
-                    ui.radio_value(&mut at, AtChoice::Now, t("at_now"));
-                    ui.radio_value(&mut at, AtChoice::Date, t("at_date"));
-                    ui.radio_value(&mut at, AtChoice::SigningTime, t("at_signing"));
-                    let r = ui.add_enabled(
-                        at == AtChoice::Date,
-                        egui::TextEdit::singleline(&mut date)
-                            .hint_text("2026-06-01")
-                            .desired_width(150.0),
+                    self.help.field_tip(
+                        ui.radio_value(&mut at, AtChoice::Now, t("at_now")),
+                        "analyze",
+                        "at_now",
+                    );
+                    self.help.field_tip(
+                        ui.radio_value(&mut at, AtChoice::Date, t("at_date")),
+                        "analyze",
+                        "at_date",
+                    );
+                    self.help.field_tip(
+                        ui.radio_value(&mut at, AtChoice::SigningTime, t("at_signing")),
+                        "analyze",
+                        "at_signing",
+                    );
+                    let r = self.help.field_tip(
+                        ui.add_enabled(
+                            at == AtChoice::Date,
+                            egui::TextEdit::singleline(&mut date)
+                                .hint_text(self.help.field_label("analyze", "validation_date"))
+                                .desired_width(150.0),
+                        ),
+                        "analyze",
+                        "validation_date",
                     );
                     if at != self.state.analysis.at || r.lost_focus() {
                         self.state.set_at(at, &date);
@@ -586,47 +701,86 @@ impl HashInvApp {
                     }
                 });
                 ui.end_row();
-                ui.label(t("purpose"));
+                ui.label(self.help.field_label("analyze", "purpose"));
                 let mut p = self.state.analysis.purpose;
-                egui::ComboBox::from_id_salt("purpose")
-                    .selected_text(p.name())
-                    .show_ui(ui, |ui| {
-                        for x in Purpose::ALL {
-                            ui.selectable_value(&mut p, x, x.name());
-                        }
-                    });
+                self.help.field_tip(
+                    egui::ComboBox::from_id_salt("purpose")
+                        .selected_text(p.name())
+                        .show_ui(ui, |ui| {
+                            for x in Purpose::ALL {
+                                ui.selectable_value(&mut p, x, x.name());
+                            }
+                        })
+                        .response,
+                    "analyze",
+                    "purpose",
+                );
                 if p != self.state.analysis.purpose {
                     self.state.set_purpose(p);
                 }
                 ui.end_row();
-                for (kind, label, key) in [
-                    (RevFile::Crl, t("crl_files"), "crl"),
-                    (RevFile::Ocsp, t("ocsp_files"), "ocsp"),
-                ] {
+                for (kind, key) in [(RevFile::Crl, "crl"), (RevFile::Ocsp, "ocsp")] {
+                    let is_crl = kind == RevFile::Crl;
+                    let label = if is_crl {
+                        self.help.field_label("analyze", "crl_files")
+                    } else {
+                        self.help.field_label("analyze", "ocsp_files")
+                    };
+                    let tip = |r| {
+                        if is_crl {
+                            self.help.field_tip(r, "analyze", "crl_files")
+                        } else {
+                            self.help.field_tip(r, "analyze", "ocsp_files")
+                        }
+                    };
                     ui.label(label);
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            let buf = if kind == RevFile::Crl {
+                            let buf = if is_crl {
                                 &mut self.state.crl_entry
                             } else {
                                 &mut self.state.ocsp_entry
                             };
-                            let r = entry(ui, buf, &t("path_hint_short"), 220.0);
+                            let r = tip(entry(ui, buf, &t("path_hint_short"), 220.0));
                             let enter =
                                 r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                            if ui.button(t("add_path")).clicked() || enter {
+                            let add = {
+                                let r = ui.button(t("add_path"));
+                                if is_crl {
+                                    self.help.field_tip(r, "analyze", "add_crl")
+                                } else {
+                                    self.help.field_tip(r, "analyze", "add_ocsp")
+                                }
+                            }
+                            .clicked();
+                            if add || enter {
                                 self.state.add_revocation_file(kind, None);
                             }
-                            if let Some(p) = browse(ui, &t("browse"), false) {
+                            if let Some(p) = browse(ui, false, |ui| {
+                                let r = ui.button(t("browse"));
+                                if is_crl {
+                                    self.help.field_tip(r, "analyze", "browse_crl")
+                                } else {
+                                    self.help.field_tip(r, "analyze", "browse_ocsp")
+                                }
+                            }) {
                                 self.state.add_revocation_file(kind, Some(p));
                             }
                         });
-                        let files = if kind == RevFile::Crl {
-                            self.state.analysis.crl_files.clone()
+                        let files = if is_crl {
+                            &self.state.analysis.crl_files
                         } else {
-                            self.state.analysis.ocsp_files.clone()
+                            &self.state.analysis.ocsp_files
                         };
-                        if let Some(i) = Self::file_list(ui, key, &files, "") {
+                        if let Some(i) = Self::file_list(ui, key, files, |ui| {
+                            if is_crl {
+                                self.help
+                                    .field_tip(ui.small_button("x"), "analyze", "remove_crl")
+                            } else {
+                                self.help
+                                    .field_tip(ui.small_button("x"), "analyze", "remove_ocsp")
+                            }
+                        }) {
                             self.state.remove_revocation_file(kind, i);
                         }
                     });
@@ -635,7 +789,15 @@ impl HashInvApp {
                 ui.label(t("online"));
                 ui.vertical(|ui| {
                     let mut on = self.state.analysis.online;
-                    if ui.checkbox(&mut on, t("online_box")).changed() {
+                    if self
+                        .help
+                        .field_tip(
+                            ui.checkbox(&mut on, t("online_box")),
+                            "analyze",
+                            "online_box",
+                        )
+                        .changed()
+                    {
                         self.state.set_online(on);
                     }
                     if on {
@@ -643,9 +805,13 @@ impl HashInvApp {
                     }
                 });
                 ui.end_row();
-                ui.label(t("p12_password"));
+                ui.label(self.help.field_label("analyze", "p12_password"));
                 ui.vertical(|ui| {
-                    masked(ui, &mut self.state.p12_password, 220.0);
+                    self.help.field_tip(
+                        masked(ui, &mut self.state.p12_password, 220.0),
+                        "analyze",
+                        "p12_password",
+                    );
                     ui.weak(t("p12_password_note"));
                 });
                 ui.end_row();
@@ -654,12 +820,24 @@ impl HashInvApp {
 
     fn hashing_section(&mut self, ui: &mut egui::Ui) {
         let c = self.state.catalog();
-        section_title(ui, c.ui("hashes"));
+        self.help.field_tip(
+            section_title(ui, self.help.field_label("analyze", "hashes")),
+            "analyze",
+            "hashes",
+        );
         ui.horizontal_wrapped(|ui| {
             for a in HashAlgo::ALL {
                 let mut on = self.state.selected.contains(&a);
                 let can = self.state.can_toggle(a);
                 let r = ui.add_enabled(can, egui::Checkbox::new(&mut on, a.name()));
+                let r = match a {
+                    HashAlgo::Md5 => self.help.field_tip(r, "analyze", "md5"),
+                    HashAlgo::Sha1 => self.help.field_tip(r, "analyze", "sha1"),
+                    HashAlgo::Sha256 => self.help.field_tip(r, "analyze", "sha256"),
+                    HashAlgo::Sha512 => self.help.field_tip(r, "analyze", "sha512"),
+                    HashAlgo::Sha3_256 => self.help.field_tip(r, "analyze", "sha3_256"),
+                    HashAlgo::Blake3 => self.help.field_tip(r, "analyze", "blake3"),
+                };
                 let r = if can {
                     r
                 } else if self.state.selected.contains(&a) {
@@ -684,7 +862,7 @@ impl HashInvApp {
             .num_columns(2)
             .spacing([10.0, 6.0])
             .show(ui, |ui| {
-                ui.label(t("report_lang"));
+                ui.label(self.help.field_label("analyze", "report_lang"));
                 let choices = [
                     ("en", "English".to_string()),
                     ("es", "Español".to_string()),
@@ -697,44 +875,69 @@ impl HashInvApp {
                     .map(|(_, v)| v.clone())
                     .unwrap_or_default();
                 let mut chosen = None;
-                egui::ComboBox::from_id_salt("lang")
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        for (k, v) in &choices {
-                            if ui.selectable_label(self.state.lang == *k, v).clicked() {
-                                chosen = Some(*k);
+                self.help.field_tip(
+                    egui::ComboBox::from_id_salt("lang")
+                        .selected_text(current)
+                        .show_ui(ui, |ui| {
+                            for (k, v) in &choices {
+                                if ui.selectable_label(self.state.lang == *k, v).clicked() {
+                                    chosen = Some(*k);
+                                }
                             }
-                        }
-                    });
+                        })
+                        .response,
+                    "analyze",
+                    "report_lang",
+                );
                 if let Some(k) = chosen {
                     self.state.set_lang(k);
                 }
                 ui.end_row();
-                ui.label(t("out_dir"));
+                ui.label(self.help.field_label("analyze", "out_dir"));
                 ui.horizontal(|ui| {
                     if self.state.out_locked() {
                         let mut shown = self.state.out_dir_display();
-                        ui.add_enabled(
-                            false,
-                            egui::TextEdit::singleline(&mut shown).desired_width(260.0),
-                        )
-                        .on_disabled_hover_text(t("out_from_case"));
+                        self.help
+                            .field_tip(
+                                ui.add_enabled(
+                                    false,
+                                    egui::TextEdit::singleline(&mut shown).desired_width(260.0),
+                                ),
+                                "analyze",
+                                "out_dir",
+                            )
+                            .on_disabled_hover_text(t("out_from_case"));
                     } else {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.state.out_dir)
-                                .desired_width(260.0),
+                        self.help.field_tip(
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.state.out_dir)
+                                    .desired_width(260.0),
+                            ),
+                            "analyze",
+                            "out_dir",
                         );
-                        if let Some(d) = browse(ui, &t("browse"), true) {
+                        if let Some(d) = browse(ui, true, |ui| {
+                            self.help
+                                .field_tip(ui.button(t("browse")), "analyze", "browse_out_dir")
+                        }) {
                             self.state.out_dir = d.display().to_string();
                         }
                     }
                 });
                 ui.end_row();
-                ui.label(t("examiner"));
-                ui.add(egui::TextEdit::singleline(&mut self.state.actor).desired_width(260.0));
+                ui.label(self.help.field_label("analyze", "examiner"));
+                self.help.field_tip(
+                    ui.add(egui::TextEdit::singleline(&mut self.state.actor).desired_width(260.0)),
+                    "analyze",
+                    "examiner",
+                );
                 ui.end_row();
-                ui.label(t("case"));
-                entry(ui, &mut self.state.case_id, &t("case_hint"), 260.0);
+                ui.label(self.help.field_label("analyze", "case_id"));
+                self.help.field_tip(
+                    entry(ui, &mut self.state.case_id, &t("case_hint"), 260.0),
+                    "analyze",
+                    "case_id",
+                );
                 ui.end_row();
             });
     }
@@ -747,29 +950,34 @@ impl HashInvApp {
             .num_columns(2)
             .spacing([10.0, 6.0])
             .show(ui, |ui| {
-                ui.label(t("jurisdiction"));
+                ui.label(self.help.field_label("analyze", "jurisdiction"));
                 let (co, fr) = (t("jur_co"), t("jur_fr"));
                 let mut chosen = None;
-                egui::ComboBox::from_id_salt("jur")
-                    .selected_text(if self.state.jurisdiction == "fr" {
-                        fr.clone()
-                    } else {
-                        co.clone()
-                    })
-                    .show_ui(ui, |ui| {
-                        if ui
-                            .selectable_label(self.state.jurisdiction == "co", &co)
-                            .clicked()
-                        {
-                            chosen = Some("co");
-                        }
-                        if ui
-                            .selectable_label(self.state.jurisdiction == "fr", &fr)
-                            .clicked()
-                        {
-                            chosen = Some("fr");
-                        }
-                    });
+                self.help.field_tip(
+                    egui::ComboBox::from_id_salt("jur")
+                        .selected_text(if self.state.jurisdiction == "fr" {
+                            fr.clone()
+                        } else {
+                            co.clone()
+                        })
+                        .show_ui(ui, |ui| {
+                            if ui
+                                .selectable_label(self.state.jurisdiction == "co", &co)
+                                .clicked()
+                            {
+                                chosen = Some("co");
+                            }
+                            if ui
+                                .selectable_label(self.state.jurisdiction == "fr", &fr)
+                                .clicked()
+                            {
+                                chosen = Some("fr");
+                            }
+                        })
+                        .response,
+                    "analyze",
+                    "jurisdiction",
+                );
                 if let Some(j) = chosen {
                     self.state.set_jurisdiction(j);
                 }
@@ -778,10 +986,18 @@ impl HashInvApp {
                 ui.horizontal(|ui| {
                     let mut on = self.state.timestamp;
                     let mut url = self.state.tsa_url.clone();
-                    let cb = ui.checkbox(&mut on, "");
-                    let te = ui.add_enabled(
-                        on,
-                        egui::TextEdit::singleline(&mut url).desired_width(240.0),
+                    let cb = self
+                        .help
+                        .field_tip(ui.checkbox(&mut on, ""), "analyze", "tsa");
+                    let te = self.help.field_tip(
+                        ui.add_enabled(
+                            on,
+                            egui::TextEdit::singleline(&mut url)
+                                .hint_text(self.help.field_label("analyze", "tsa_url"))
+                                .desired_width(240.0),
+                        ),
+                        "analyze",
+                        "tsa_url",
                     );
                     if cb.changed() || te.lost_focus() {
                         self.state.set_timestamp(on, &url);
@@ -790,20 +1006,31 @@ impl HashInvApp {
                     }
                 });
                 ui.end_row();
-                ui.label(t("sign_cert"));
+                ui.label(self.help.field_label("analyze", "sign_cert"));
                 ui.horizontal(|ui| {
                     let mut path = self.state.sign_cert.clone();
-                    let r = ui.add(egui::TextEdit::singleline(&mut path).desired_width(240.0));
+                    let r = self.help.field_tip(
+                        ui.add(egui::TextEdit::singleline(&mut path).desired_width(240.0)),
+                        "analyze",
+                        "sign_cert",
+                    );
                     if r.lost_focus() || r.changed() {
                         self.state.set_sign_cert(&path);
                     }
-                    if let Some(f) = browse(ui, &t("browse"), false) {
+                    if let Some(f) = browse(ui, false, |ui| {
+                        self.help
+                            .field_tip(ui.button(t("browse")), "analyze", "browse_sign_cert")
+                    }) {
                         self.state.set_sign_cert(&f.display().to_string());
                     }
                 });
                 ui.end_row();
-                ui.label(t("sign_pass"));
-                masked(ui, &mut self.state.sign_password, 240.0);
+                ui.label(self.help.field_label("analyze", "sign_pass"));
+                self.help.field_tip(
+                    masked(ui, &mut self.state.sign_password, 240.0),
+                    "analyze",
+                    "sign_pass",
+                );
                 ui.end_row();
             });
     }
@@ -814,7 +1041,11 @@ impl HashInvApp {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             if self.state.is_running() {
-                if ui.button(t("cancel")).clicked() {
+                if self
+                    .help
+                    .field_tip(ui.button(t("cancel")), "analyze", "cancel")
+                    .clicked()
+                {
                     self.cancel.store(true, Ordering::SeqCst);
                     self.notice = Some(t("cancelling"));
                 }
@@ -825,7 +1056,15 @@ impl HashInvApp {
                         .color(egui::Color32::WHITE),
                 )
                 .fill(BLUE);
-                if ui.add_enabled(self.state.can_start(), start).clicked() {
+                if self
+                    .help
+                    .field_tip(
+                        ui.add_enabled(self.state.can_start(), start),
+                        "analyze",
+                        "start",
+                    )
+                    .clicked()
+                {
                     let ctx = ui.ctx().clone();
                     self.start(&ctx);
                 }
@@ -872,22 +1111,35 @@ impl HashInvApp {
                     ));
                     let lines = self.state.evidence_lines();
                     if !lines.is_empty() {
-                        egui::CollapsingHeader::new(format!(
-                            "{} ({})",
-                            t("evidence_ids"),
-                            lines.len()
-                        ))
-                        .show(ui, |ui| {
-                            for l in &lines {
-                                ui.monospace(l);
-                            }
-                        });
+                        self.help.field_tip(
+                            egui::CollapsingHeader::new(format!(
+                                "{} ({})",
+                                self.help.field_label("analyze", "evidence_ids"),
+                                lines.len()
+                            ))
+                            .show(ui, |ui| {
+                                for l in &lines {
+                                    ui.monospace(l);
+                                }
+                            })
+                            .header_response,
+                            "analyze",
+                            "evidence_ids",
+                        );
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(t("open_report")).clicked() {
+                        if self
+                            .help
+                            .field_tip(ui.button(t("open_report")), "analyze", "open_report")
+                            .clicked()
+                        {
                             open_path(&o.report);
                         }
-                        if ui.button(t("open_logs")).clicked() {
+                        if self
+                            .help
+                            .field_tip(ui.button(t("open_logs")), "analyze", "open_logs")
+                            .clicked()
+                        {
                             open_path(&o.log_dir);
                         }
                     });
@@ -896,16 +1148,21 @@ impl HashInvApp {
             _ => {}
         }
         if !self.state.warnings.is_empty() {
-            egui::CollapsingHeader::new(format!(
-                "{} ({})",
-                t("warnings"),
-                self.state.warnings.len()
-            ))
-            .show(ui, |ui| {
-                for w in &self.state.warnings {
-                    ui.label(w);
-                }
-            });
+            self.help.field_tip(
+                egui::CollapsingHeader::new(format!(
+                    "{} ({})",
+                    self.help.field_label("analyze", "warnings"),
+                    self.state.warnings.len()
+                ))
+                .show(ui, |ui| {
+                    for w in &self.state.warnings {
+                        ui.label(w);
+                    }
+                })
+                .header_response,
+                "analyze",
+                "warnings",
+            );
         }
     }
 
@@ -935,12 +1192,25 @@ impl HashInvApp {
                             "col_status",
                             "col_findings",
                         ] {
-                            ui.label(egui::RichText::new(t(h)).strong().color(CYAN));
+                            let label = if h == "col_item" {
+                                self.help.field_label("analyze", "result_row")
+                            } else {
+                                t(h)
+                            };
+                            ui.label(egui::RichText::new(label).strong().color(CYAN));
                         }
                         ui.end_row();
                         for (i, r) in self.state.rows.iter().enumerate() {
                             ui.monospace(format!("{:05}", r.index));
-                            if ui.selectable_label(selected == Some(i), &r.name).clicked() {
+                            if self
+                                .help
+                                .field_tip(
+                                    ui.selectable_label(selected == Some(i), &r.name),
+                                    "analyze",
+                                    "result_row",
+                                )
+                                .clicked()
+                            {
                                 clicked = Some(i);
                             }
                             ui.label(&r.kind);
@@ -975,7 +1245,14 @@ impl HashInvApp {
             .get(view.row)
             .map(|r| r.name.clone())
             .unwrap_or_default();
-        section_title(ui, format!("{} — {}", t("chain_view"), name));
+        section_title(
+            ui,
+            format!(
+                "{} — {}",
+                self.help.field_label("analyze", "chain_node"),
+                name
+            ),
+        );
         if view.trees.is_empty() {
             ui.weak(t("no_chain"));
         }
@@ -1039,8 +1316,16 @@ impl HashInvApp {
                                     badge(ui, &t("badge_anchor"), CYAN);
                                 }
                                 let sel = view.selected == Some((ti, ni));
-                                if ui
-                                    .selectable_label(sel, egui::RichText::new(&n.subject).strong())
+                                if self
+                                    .help
+                                    .field_tip(
+                                        ui.selectable_label(
+                                            sel,
+                                            egui::RichText::new(&n.subject).strong(),
+                                        ),
+                                        "analyze",
+                                        "chain_node",
+                                    )
                                     .clicked()
                                 {
                                     pick = Some((ti, ni));
@@ -1116,17 +1401,25 @@ impl HashInvApp {
                             });
                     }
                     if !view.certificate_text.is_empty() {
-                        egui::CollapsingHeader::new("certificate.txt")
-                            .default_open(true)
-                            .show(ui, |ui| {
-                                let mut txt = view.certificate_text.clone();
+                        let header = egui::CollapsingHeader::new(
+                            self.help.field_label("analyze", "certificate_text"),
+                        )
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            let mut txt = view.certificate_text.clone();
+                            self.help.field_tip(
                                 ui.add(
                                     egui::TextEdit::multiline(&mut txt)
                                         .code_editor()
                                         .interactive(false)
                                         .desired_width(f32::INFINITY),
-                                );
-                            });
+                                ),
+                                "analyze",
+                                "certificate_text",
+                            );
+                        });
+                        self.help
+                            .field_tip(header.header_response, "analyze", "certificate_text");
                     }
                 });
         });
@@ -1169,28 +1462,45 @@ impl HashInvApp {
         let t = |k: &str| c.ui(k);
         let ctx = ui.ctx().clone();
         let busy = self.state.create.busy;
-        section_title(ui, t("ca_folder"));
+        section_title(ui, self.help.field_label("create", "ca_folder"));
         ui.horizontal(|ui| {
-            entry(
-                ui,
-                &mut self.state.create.ca_entry,
-                &t("ca_folder_hint"),
-                400.0,
+            self.help.field_tip(
+                entry(
+                    ui,
+                    &mut self.state.create.ca_entry,
+                    &t("ca_folder_hint"),
+                    400.0,
+                ),
+                "create",
+                "ca_folder",
             );
-            if let Some(d) = browse(ui, &t("browse"), true) {
+            if let Some(d) = browse(ui, true, |ui| {
+                self.help
+                    .field_tip(ui.button(t("browse")), "create", "browse_ca_folder")
+            }) {
                 self.state.create.ca_entry = d.display().to_string();
             }
         });
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(!busy, egui::Button::new(t("open_ca")))
+            if self
+                .help
+                .field_tip(
+                    ui.add_enabled(!busy, egui::Button::new(t("open_ca"))),
+                    "create",
+                    "open_ca",
+                )
                 .clicked()
             {
                 let op = self.state.create_open_ca();
                 self.spawn_op(&ctx, op, false);
             }
-            if ui
-                .add_enabled(!busy, egui::Button::new(t("verify_ca")))
+            if self
+                .help
+                .field_tip(
+                    ui.add_enabled(!busy, egui::Button::new(t("verify_ca"))),
+                    "create",
+                    "verify_ca",
+                )
                 .clicked()
             {
                 let op = self.state.create_verify_ca();
@@ -1286,24 +1596,42 @@ impl HashInvApp {
                         });
                 });
         }
-        section_title(ui, t("runs_folder"));
+        section_title(ui, self.help.field_label("create", "runs_folder"));
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.state.create.out_dir).desired_width(280.0));
-            if let Some(d) = browse(ui, &t("browse"), true) {
+            self.help.field_tip(
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.state.create.out_dir).desired_width(280.0),
+                ),
+                "create",
+                "runs_folder",
+            );
+            if let Some(d) = browse(ui, true, |ui| {
+                self.help
+                    .field_tip(ui.button(t("browse")), "create", "browse_runs_folder")
+            }) {
                 self.state.create.out_dir = d.display().to_string();
             }
         });
         ui.weak(t("runs_folder_note"));
         section_title(ui, t("tokens"));
         ui.horizontal(|ui| {
-            entry(
-                ui,
-                &mut self.state.create.token_module,
-                &t("module_hint"),
-                280.0,
+            self.help.field_tip(
+                entry(
+                    ui,
+                    &mut self.state.create.token_module,
+                    &self.help.field_label("create", "token_module"),
+                    280.0,
+                ),
+                "create",
+                "token_module",
             );
-            if ui
-                .add_enabled(!busy, egui::Button::new(t("list_tokens")))
+            if self
+                .help
+                .field_tip(
+                    ui.add_enabled(!busy, egui::Button::new(t("list_tokens"))),
+                    "create",
+                    "list_tokens",
+                )
                 .clicked()
             {
                 let op = self.state.create_list_tokens();
@@ -1345,8 +1673,16 @@ impl HashInvApp {
             ui.horizontal(|ui| {
                 ui.label(t("key_location"));
                 let mut m = mode;
-                ui.radio_value(&mut m, KeyMode::File, t("key_file_mode"));
-                ui.radio_value(&mut m, KeyMode::Token, t("key_token_mode"));
+                self.help.field_tip(
+                    ui.radio_value(&mut m, KeyMode::File, t("key_file_mode")),
+                    "create",
+                    "key_file_mode",
+                );
+                self.help.field_tip(
+                    ui.radio_value(&mut m, KeyMode::Token, t("key_token_mode")),
+                    "create",
+                    "key_token_mode",
+                );
                 if m != mode {
                     self.state.create_set_key_mode(w, m);
                 }
@@ -1372,8 +1708,12 @@ impl HashInvApp {
             .spacing([10.0, 5.0])
             .show(ui, |ui| match f.mode {
                 KeyMode::File => {
-                    ui.label(t("key_file"));
-                    entry(
+                    ui.label(if new_key {
+                        self.help.field_label("create", "key_file")
+                    } else {
+                        self.help.field_label("create", "existing_key")
+                    });
+                    let key_path = entry(
                         ui,
                         &mut f.key_file,
                         &t(if new_key {
@@ -1383,48 +1723,99 @@ impl HashInvApp {
                         }),
                         300.0,
                     );
+                    if new_key {
+                        self.help.field_tip(key_path, "create", "key_file");
+                    } else {
+                        self.help.field_tip(key_path, "create", "existing_key");
+                    }
                     ui.end_row();
-                    ui.label(t("key_password"));
-                    masked(ui, &mut f.password, 200.0);
+                    ui.label(if new_key {
+                        self.help.field_label("create", "key_password")
+                    } else {
+                        self.help.field_label("create", "import_key_password")
+                    });
+                    let r = masked(ui, &mut f.password, 200.0);
+                    if new_key {
+                        self.help.field_tip(r, "create", "key_password");
+                    } else {
+                        self.help.field_tip(r, "create", "import_key_password");
+                    }
                     ui.end_row();
                     if new_key {
-                        ui.label(t("password_again"));
-                        masked(ui, &mut f.password_again, 200.0);
+                        ui.label(self.help.field_label("create", "password_again"));
+                        self.help.field_tip(
+                            masked(ui, &mut f.password_again, 200.0),
+                            "create",
+                            "password_again",
+                        );
                         ui.end_row();
                     }
                 }
                 KeyMode::Token => {
-                    ui.label(t("module"));
-                    entry(ui, &mut f.module, &t("module_hint"), 300.0);
+                    ui.label(self.help.field_label("create", "module"));
+                    self.help.field_tip(
+                        entry(ui, &mut f.module, &t("module_hint"), 300.0),
+                        "create",
+                        "module",
+                    );
                     ui.end_row();
-                    ui.label(t("token_serial"));
+                    ui.label(self.help.field_label("create", "token_serial"));
                     ui.horizontal(|ui| {
-                        entry(ui, &mut f.token_serial, "", 160.0);
+                        self.help.field_tip(
+                            entry(ui, &mut f.token_serial, "", 160.0),
+                            "create",
+                            "token_serial",
+                        );
                         if !serials.is_empty() {
-                            egui::ComboBox::from_id_salt(("tok", w.name()))
-                                .selected_text(t("pick_token"))
-                                .show_ui(ui, |ui| {
-                                    for s in &serials {
-                                        if ui.selectable_label(f.token_serial == *s, s).clicked() {
-                                            use_serial = Some(s.clone());
+                            self.help.field_tip(
+                                egui::ComboBox::from_id_salt(("tok", w.name()))
+                                    .selected_text(self.help.field_label("create", "pick_token"))
+                                    .show_ui(ui, |ui| {
+                                        for s in &serials {
+                                            if ui
+                                                .selectable_label(f.token_serial == *s, s)
+                                                .clicked()
+                                            {
+                                                use_serial = Some(s.clone());
+                                            }
                                         }
-                                    }
-                                });
+                                    })
+                                    .response,
+                                "create",
+                                "pick_token",
+                            );
                         } else {
                             ui.weak(t("list_tokens_first"));
                         }
                     });
                     ui.end_row();
-                    ui.label(t("key_label"));
-                    entry(ui, &mut f.key_label, &t("key_label_hint"), 200.0);
+                    ui.label(self.help.field_label("create", "key_label"));
+                    self.help.field_tip(
+                        entry(ui, &mut f.key_label, &t("key_label_hint"), 200.0),
+                        "create",
+                        "key_label",
+                    );
                     ui.end_row();
                     if !new_key {
-                        ui.label(t("key_id"));
-                        entry(ui, &mut f.key_id, "3f9a0c…", 200.0);
+                        ui.label(self.help.field_label("create", "key_id"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.key_id, "3f9a0c…", 200.0),
+                            "create",
+                            "key_id",
+                        );
                         ui.end_row();
                     }
-                    ui.label(t("pin"));
-                    masked(ui, &mut f.pin, 160.0);
+                    ui.label(if new_key {
+                        self.help.field_label("create", "pin")
+                    } else {
+                        self.help.field_label("create", "import_pin")
+                    });
+                    let r = masked(ui, &mut f.pin, 160.0);
+                    if new_key {
+                        self.help.field_tip(r, "create", "pin");
+                    } else {
+                        self.help.field_tip(r, "create", "import_pin");
+                    }
                     ui.end_row();
                 }
             });
@@ -1445,34 +1836,65 @@ impl HashInvApp {
                     .num_columns(2)
                     .spacing([10.0, 5.0])
                     .show(ui, |ui| {
-                        ui.label(t("new_ca_folder"));
-                        entry(ui, &mut f.ca_dir, &t("new_ca_folder_hint"), 300.0);
-                        ui.end_row();
-                        ui.label(t("ca_id"));
-                        entry(ui, &mut f.ca_id, "rakvor-root-2026", 200.0);
-                        ui.end_row();
-                        ui.label(t("subject"));
-                        entry(
-                            ui,
-                            &mut f.subject,
-                            "C=CO,O=Rakvor SAS,CN=Rakvor Root CA 2026",
-                            320.0,
+                        ui.label(self.help.field_label("create", "new_ca_folder"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.ca_dir, &t("new_ca_folder_hint"), 300.0),
+                            "create",
+                            "new_ca_folder",
                         );
                         ui.end_row();
-                        ui.label(t("key_type"));
-                        key_type_combo(ui, "root-kt", &mut f.key_type);
+                        ui.label(self.help.field_label("create", "ca_id"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.ca_id, "rakvor-root-2026", 200.0),
+                            "create",
+                            "ca_id",
+                        );
                         ui.end_row();
-                        ui.label(t("validity_days"));
-                        entry(ui, &mut f.validity_days, "7300", 80.0);
+                        ui.label(self.help.field_label("create", "subject"));
+                        self.help.field_tip(
+                            entry(
+                                ui,
+                                &mut f.subject,
+                                "C=CO,O=Rakvor SAS,CN=Rakvor Root CA 2026",
+                                320.0,
+                            ),
+                            "create",
+                            "subject",
+                        );
+                        ui.end_row();
+                        ui.label(self.help.field_label("create", "key_type"));
+                        self.help.field_tip(
+                            key_type_combo(ui, "root-kt", &mut f.key_type),
+                            "create",
+                            "key_type",
+                        );
+                        ui.end_row();
+                        ui.label(self.help.field_label("create", "validity_days"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.validity_days, "7300", 80.0),
+                            "create",
+                            "validity_days",
+                        );
                         ui.end_row();
                     });
                 self.key_form(ui, w, true, false);
                 if self.state.create.root.key.mode == KeyMode::Token {
                     let mut on = self.state.create.root.confirm_root;
-                    if ui
-                        .checkbox(
-                            &mut on,
-                            egui::RichText::new(t("confirm_root")).color(AMBER).strong(),
+                    if self
+                        .help
+                        .field_tip(
+                            ui.checkbox(
+                                &mut on,
+                                egui::RichText::new(format!(
+                                    "{}{}",
+                                    t("confirm_root"),
+                                    crate::help::REQUIRED_MARK
+                                ))
+                                .color(AMBER)
+                                .strong(),
+                            ),
+                            "create",
+                            "confirm_root",
                         )
                         .changed()
                     {
@@ -1487,14 +1909,26 @@ impl HashInvApp {
                     .num_columns(2)
                     .spacing([10.0, 5.0])
                     .show(ui, |ui| {
-                        ui.label(t("new_ca_folder"));
-                        entry(ui, &mut f.ca_dir, &t("new_ca_folder_hint"), 300.0);
+                        ui.label(self.help.field_label("create", "new_ca_folder"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.ca_dir, &t("new_ca_folder_hint"), 300.0),
+                            "create",
+                            "new_ca_folder",
+                        );
                         ui.end_row();
-                        ui.label(t("ca_id"));
-                        entry(ui, &mut f.ca_id, "rakvor-issuing-2026", 200.0);
+                        ui.label(self.help.field_label("create", "ca_id"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.ca_id, "rakvor-issuing-2026", 200.0),
+                            "create",
+                            "ca_id",
+                        );
                         ui.end_row();
-                        ui.label(t("ca_cert_file"));
-                        entry(ui, &mut f.cert_file, "certs/<SERIAL>.crt", 300.0);
+                        ui.label(self.help.field_label("create", "ca_cert_file"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.cert_file, "certs/<SERIAL>.crt", 300.0),
+                            "create",
+                            "ca_cert_file",
+                        );
                         ui.end_row();
                     });
                 self.key_form(ui, w, false, false);
@@ -1503,24 +1937,29 @@ impl HashInvApp {
                 let profile = self.state.create.issue.profile;
                 let mut chosen = None;
                 ui.horizontal(|ui| {
-                    ui.label(t("profile"));
-                    egui::ComboBox::from_id_salt("profile")
-                        .selected_text(profile.name())
-                        .show_ui(ui, |ui| {
-                            for (p, enabled, why) in profile_choices() {
-                                let r = ui.add_enabled(
-                                    enabled,
-                                    egui::Button::selectable(profile == p, p.name()),
-                                );
-                                let r = match why {
-                                    Some(k) => r.on_disabled_hover_text(t(k)),
-                                    None => r,
-                                };
-                                if r.clicked() {
-                                    chosen = Some(p);
+                    ui.label(self.help.field_label("create", "profile"));
+                    self.help.field_tip(
+                        egui::ComboBox::from_id_salt("profile")
+                            .selected_text(profile.name())
+                            .show_ui(ui, |ui| {
+                                for (p, enabled, why) in profile_choices() {
+                                    let r = ui.add_enabled(
+                                        enabled,
+                                        egui::Button::selectable(profile == p, p.name()),
+                                    );
+                                    let r = match why {
+                                        Some(k) => r.on_disabled_hover_text(t(k)),
+                                        None => r,
+                                    };
+                                    if r.clicked() {
+                                        chosen = Some(p);
+                                    }
                                 }
-                            }
-                        });
+                            })
+                            .response,
+                        "create",
+                        "profile",
+                    );
                     ui.weak(t(&format!(
                         "profile_{}_help",
                         profile.name().replace('-', "_")
@@ -1541,47 +1980,95 @@ impl HashInvApp {
                     .num_columns(2)
                     .spacing([10.0, 5.0])
                     .show(ui, |ui| {
-                        ui.label(t("subject"));
-                        entry(ui, &mut f.subject, "C=CO,O=Rakvor SAS,CN=Ana Ruiz", 320.0);
+                        let from_csr = f.use_csr && !examiner;
+                        ui.label(if from_csr {
+                            self.help.field_label("create", "csr_subject")
+                        } else {
+                            self.help.field_label("create", "subject")
+                        });
+                        let r = entry(ui, &mut f.subject, "C=CO,O=Rakvor SAS,CN=Ana Ruiz", 320.0);
+                        if from_csr {
+                            self.help.field_tip(r, "create", "csr_subject");
+                        } else {
+                            self.help.field_tip(r, "create", "subject");
+                        }
                         ui.end_row();
-                        ui.label(t("sans"));
-                        entry(
+                        let tls = profile == IssueProfile::TlsServer && !f.use_csr;
+                        ui.label(if tls {
+                            self.help.field_label("create", "tls_sans")
+                        } else {
+                            self.help.field_label("create", "sans")
+                        });
+                        let r = entry(
                             ui,
                             &mut f.sans,
                             "dns:hub.rakvor.local email:ana.ruiz@rakvor.co",
                             320.0,
                         );
+                        if tls {
+                            self.help.field_tip(r, "create", "tls_sans");
+                        } else {
+                            self.help.field_tip(r, "create", "sans");
+                        }
                         ui.end_row();
-                        ui.label(t("validity_days"));
-                        entry(ui, &mut f.validity_days, "825", 80.0);
+                        ui.label(self.help.field_label("create", "validity_days"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.validity_days, "825", 80.0),
+                            "create",
+                            "validity_days",
+                        );
                         ui.end_row();
                         if !examiner {
                             ui.label(t("from_csr"));
                             ui.horizontal(|ui| {
-                                ui.checkbox(&mut f.use_csr, "");
-                                ui.add_enabled(
-                                    f.use_csr,
-                                    egui::TextEdit::singleline(&mut f.csr_file)
-                                        .hint_text("request.csr")
-                                        .desired_width(260.0),
+                                self.help.field_tip(
+                                    ui.checkbox(&mut f.use_csr, ""),
+                                    "create",
+                                    "from_csr",
+                                );
+                                self.help.field_tip(
+                                    ui.add_enabled(
+                                        f.use_csr,
+                                        egui::TextEdit::singleline(&mut f.csr_file)
+                                            .hint_text(self.help.field_label("create", "csr_file"))
+                                            .desired_width(260.0),
+                                    ),
+                                    "create",
+                                    "csr_file",
                                 );
                             });
                             ui.end_row();
                         }
                         if !f.use_csr || examiner {
-                            ui.label(t("key_type"));
-                            key_type_combo(ui, "issue-kt", &mut f.key_type);
+                            ui.label(self.help.field_label("create", "key_type"));
+                            self.help.field_tip(
+                                key_type_combo(ui, "issue-kt", &mut f.key_type),
+                                "create",
+                                "key_type",
+                            );
                             ui.end_row();
                         }
-                        ui.label(t("ca_secret"));
-                        masked(ui, &mut f.ca_secret, 200.0);
+                        ui.label(self.help.field_label("create", "ca_secret"));
+                        self.help.field_tip(
+                            masked(ui, &mut f.ca_secret, 200.0),
+                            "create",
+                            "ca_secret",
+                        );
                         ui.end_row();
                         if examiner {
-                            ui.label(t("p12_new_password"));
-                            masked(ui, &mut f.p12_password, 200.0);
+                            ui.label(self.help.field_label("create", "p12_new_password"));
+                            self.help.field_tip(
+                                masked(ui, &mut f.p12_password, 200.0),
+                                "create",
+                                "p12_new_password",
+                            );
                             ui.end_row();
-                            ui.label(t("password_again"));
-                            masked(ui, &mut f.p12_again, 200.0);
+                            ui.label(self.help.field_label("create", "password_again"));
+                            self.help.field_tip(
+                                masked(ui, &mut f.p12_again, 200.0),
+                                "create",
+                                "password_again",
+                            );
                             ui.end_row();
                         }
                     });
@@ -1608,35 +2095,49 @@ impl HashInvApp {
                     .num_columns(2)
                     .spacing([10.0, 5.0])
                     .show(ui, |ui| {
-                        ui.label(t("serial"));
-                        egui::ComboBox::from_id_salt("serial")
-                            .selected_text(if f.serial.is_empty() {
-                                t("pick_certificate")
-                            } else {
-                                f.serial.clone()
-                            })
-                            .width(320.0)
-                            .show_ui(ui, |ui| {
-                                for (s, subj) in &serials {
-                                    ui.selectable_value(
-                                        &mut f.serial,
-                                        s.clone(),
-                                        format!("{} · {}", &s[..s.len().min(12)], subj),
-                                    );
-                                }
-                            });
+                        ui.label(self.help.field_label("create", "serial"));
+                        self.help.field_tip(
+                            egui::ComboBox::from_id_salt("serial")
+                                .selected_text(if f.serial.is_empty() {
+                                    t("pick_certificate")
+                                } else {
+                                    f.serial.clone()
+                                })
+                                .width(320.0)
+                                .show_ui(ui, |ui| {
+                                    for (s, subj) in &serials {
+                                        ui.selectable_value(
+                                            &mut f.serial,
+                                            s.clone(),
+                                            format!("{} · {}", &s[..s.len().min(12)], subj),
+                                        );
+                                    }
+                                })
+                                .response,
+                            "create",
+                            "serial",
+                        );
                         ui.end_row();
-                        ui.label(t("reason"));
-                        egui::ComboBox::from_id_salt("reason")
-                            .selected_text(f.reason.clone())
-                            .show_ui(ui, |ui| {
-                                for r in REVOCATION_REASONS {
-                                    ui.selectable_value(&mut f.reason, r.to_string(), r);
-                                }
-                            });
+                        ui.label(self.help.field_label("create", "reason"));
+                        self.help.field_tip(
+                            egui::ComboBox::from_id_salt("reason")
+                                .selected_text(f.reason.clone())
+                                .show_ui(ui, |ui| {
+                                    for r in REVOCATION_REASONS {
+                                        ui.selectable_value(&mut f.reason, r.to_string(), r);
+                                    }
+                                })
+                                .response,
+                            "create",
+                            "reason",
+                        );
                         ui.end_row();
-                        ui.label(t("revoked_at"));
-                        entry(ui, &mut f.at, &t("now_hint"), 200.0);
+                        ui.label(self.help.field_label("create", "revoked_at"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.at, &t("now_hint"), 200.0),
+                            "create",
+                            "revoked_at",
+                        );
                         ui.end_row();
                     });
             }
@@ -1646,11 +2147,19 @@ impl HashInvApp {
                     .num_columns(2)
                     .spacing([10.0, 5.0])
                     .show(ui, |ui| {
-                        ui.label(t("next_update_days"));
-                        entry(ui, &mut f.next_update_days, "30", 80.0);
+                        ui.label(self.help.field_label("create", "next_update_days"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.next_update_days, "30", 80.0),
+                            "create",
+                            "next_update_days",
+                        );
                         ui.end_row();
-                        ui.label(t("ca_secret"));
-                        masked(ui, &mut f.ca_secret, 200.0);
+                        ui.label(self.help.field_label("create", "ca_secret"));
+                        self.help.field_tip(
+                            masked(ui, &mut f.ca_secret, 200.0),
+                            "create",
+                            "ca_secret",
+                        );
                         ui.end_row();
                     });
             }
@@ -1660,22 +2169,38 @@ impl HashInvApp {
                     .num_columns(2)
                     .spacing([10.0, 5.0])
                     .show(ui, |ui| {
-                        ui.label(t("subject"));
-                        entry(
-                            ui,
-                            &mut f.subject,
-                            "C=CO,O=Rakvor SAS,CN=www.rakvor.co",
-                            320.0,
+                        ui.label(self.help.field_label("create", "subject"));
+                        self.help.field_tip(
+                            entry(
+                                ui,
+                                &mut f.subject,
+                                "C=CO,O=Rakvor SAS,CN=www.rakvor.co",
+                                320.0,
+                            ),
+                            "create",
+                            "subject",
                         );
                         ui.end_row();
-                        ui.label(t("sans"));
-                        entry(ui, &mut f.sans, "dns:www.rakvor.co", 320.0);
+                        ui.label(self.help.field_label("create", "sans"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.sans, "dns:www.rakvor.co", 320.0),
+                            "create",
+                            "sans",
+                        );
                         ui.end_row();
-                        ui.label(t("key_type"));
-                        key_type_combo(ui, "csr-kt", &mut f.key_type);
+                        ui.label(self.help.field_label("create", "key_type"));
+                        self.help.field_tip(
+                            key_type_combo(ui, "csr-kt", &mut f.key_type),
+                            "create",
+                            "key_type",
+                        );
                         ui.end_row();
-                        ui.label(t("csr_out"));
-                        entry(ui, &mut f.csr_out, "www.csr", 300.0);
+                        ui.label(self.help.field_label("create", "csr_out"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.csr_out, "www.csr", 300.0),
+                            "create",
+                            "csr_out",
+                        );
                         ui.end_row();
                     });
                 self.key_form(ui, w, true, false);
@@ -1686,20 +2211,37 @@ impl HashInvApp {
                     .num_columns(2)
                     .spacing([10.0, 5.0])
                     .show(ui, |ui| {
-                        ui.label(t("lab_set"));
+                        ui.label(self.help.field_label("create", "lab_set"));
                         ui.horizontal(|ui| {
-                            ui.radio_value(&mut f.set, "full".to_string(), "full");
-                            ui.radio_value(&mut f.set, "minimal".to_string(), "minimal");
+                            self.help.field_tip(
+                                ui.radio_value(&mut f.set, "full".to_string(), "full"),
+                                "create",
+                                "lab_set",
+                            );
+                            self.help.field_tip(
+                                ui.radio_value(&mut f.set, "minimal".to_string(), "minimal"),
+                                "create",
+                                "lab_set",
+                            );
                         });
                         ui.end_row();
-                        ui.label(t("seed"));
-                        entry(ui, &mut f.seed, "1", 80.0);
+                        ui.label(self.help.field_label("create", "seed"));
+                        self.help
+                            .field_tip(entry(ui, &mut f.seed, "1", 80.0), "create", "seed");
                         ui.end_row();
-                        ui.label(t("base_time"));
-                        entry(ui, &mut f.base_time, "2026-01-01T00:00:00Z", 200.0);
+                        ui.label(self.help.field_label("create", "base_time"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.base_time, "2026-01-01T00:00:00Z", 200.0),
+                            "create",
+                            "base_time",
+                        );
                         ui.end_row();
-                        ui.label(t("lab_out"));
-                        entry(ui, &mut f.out_dir, "lab-full-1", 300.0);
+                        ui.label(self.help.field_label("create", "lab_out"));
+                        self.help.field_tip(
+                            entry(ui, &mut f.out_dir, "lab-full-1", 300.0),
+                            "create",
+                            "lab_out",
+                        );
                         ui.end_row();
                     });
                 ui.weak(rv_certcheck_core::creation::LAB_NOTICE);
@@ -1747,14 +2289,27 @@ impl HashInvApp {
         }
         ui.horizontal(|ui| {
             if let Some(f) = self.state.create.last_folder.clone()
-                && ui.button(t("open_folder")).clicked()
+                && self
+                    .help
+                    .field_tip(ui.button(t("open_folder")), "create", "open_folder")
+                    .clicked()
             {
                 open_path(&f);
             }
-            if !o.report_dir.as_os_str().is_empty() && ui.button(t("open_report")).clicked() {
+            if !o.report_dir.as_os_str().is_empty()
+                && self
+                    .help
+                    .field_tip(ui.button(t("open_report")), "create", "open_report")
+                    .clicked()
+            {
                 open_path(&o.report_dir.join("report.txt"));
             }
-            if !o.log_dir.as_os_str().is_empty() && ui.button(t("open_logs")).clicked() {
+            if !o.log_dir.as_os_str().is_empty()
+                && self
+                    .help
+                    .field_tip(ui.button(t("open_logs")), "create", "open_logs")
+                    .clicked()
+            {
                 open_path(&o.log_dir);
             }
         });
@@ -1782,10 +2337,18 @@ impl HashInvApp {
                     ui.horizontal_wrapped(|ui| {
                         for w in Wizard::ALL {
                             let on = self.state.create.wizard == Some(w);
-                            if ui
-                                .add_enabled(!busy, egui::Button::selectable(on, t(&w.key())))
-                                .clicked()
-                            {
+                            let r =
+                                ui.add_enabled(!busy, egui::Button::selectable(on, t(&w.key())));
+                            let response = match w {
+                                Wizard::NewRoot => self.help.field_tip(r, "create", "wz_new_root"),
+                                Wizard::Import => self.help.field_tip(r, "create", "wz_import"),
+                                Wizard::Issue => self.help.field_tip(r, "create", "wz_issue"),
+                                Wizard::Revoke => self.help.field_tip(r, "create", "wz_revoke"),
+                                Wizard::Crl => self.help.field_tip(r, "create", "wz_crl"),
+                                Wizard::Csr => self.help.field_tip(r, "create", "wz_csr"),
+                                Wizard::Lab => self.help.field_tip(r, "create", "wz_lab"),
+                            };
+                            if response.clicked() {
                                 self.create_notice = None;
                                 self.state
                                     .create_set_wizard(if on { None } else { Some(w) });
@@ -1808,7 +2371,11 @@ impl HashInvApp {
                                     .color(egui::Color32::WHITE),
                             )
                             .fill(BLUE);
-                            if ui.add_enabled(!busy, run).clicked() {
+                            if self
+                                .help
+                                .field_tip(ui.add_enabled(!busy, run), "create", "run_wizard")
+                                .clicked()
+                            {
                                 let ctx = ui.ctx().clone();
                                 let op = self.state.create_prepare();
                                 self.spawn_op(&ctx, op, false);
@@ -1843,37 +2410,68 @@ impl HashInvApp {
                 egui::ScrollArea::vertical()
                     .id_salt("trust-left-s")
                     .show(ui, |ui| {
-                        section_title(ui, t("tl_store"));
+                        section_title(ui, self.help.field_label("trust_lists", "tl_store"));
                         ui.horizontal(|ui| {
-                            let r = ui.add(
-                                egui::TextEdit::singleline(&mut self.state.trust.store_dir)
-                                    .desired_width(360.0),
+                            let r = self.help.field_tip(
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut self.state.trust.store_dir)
+                                        .desired_width(360.0),
+                                ),
+                                "trust_lists",
+                                "tl_store",
                             );
-                            if r.lost_focus() || ui.button(t("refresh")).clicked() {
+                            let refresh = self
+                                .help
+                                .field_tip(ui.button(t("refresh")), "trust_lists", "refresh")
+                                .clicked();
+                            if r.lost_focus() || refresh {
                                 self.state.trust.refresh();
                             }
                         });
                         section_title(ui, t("tl_import"));
                         ui.horizontal(|ui| {
                             let mut k = self.state.trust.import_list;
-                            ui.radio_value(&mut k, TrustListKind::Eu, t("tl_eu"));
-                            ui.radio_value(&mut k, TrustListKind::Co, t("tl_co"));
+                            self.help.field_tip(
+                                ui.radio_value(&mut k, TrustListKind::Eu, t("tl_eu")),
+                                "trust_lists",
+                                "tl_eu",
+                            );
+                            self.help.field_tip(
+                                ui.radio_value(&mut k, TrustListKind::Co, t("tl_co")),
+                                "trust_lists",
+                                "tl_co",
+                            );
                             if k != self.state.trust.import_list {
                                 self.state.trust_set_import_list(k);
                             }
                         });
                         ui.horizontal(|ui| {
-                            entry(
-                                ui,
-                                &mut self.state.trust.import_file,
-                                &t("tl_file_hint"),
-                                320.0,
+                            self.help.field_tip(
+                                entry(
+                                    ui,
+                                    &mut self.state.trust.import_file,
+                                    &self.help.field_label("trust_lists", "import_file"),
+                                    320.0,
+                                ),
+                                "trust_lists",
+                                "import_file",
                             );
-                            if let Some(f) = browse(ui, &t("browse"), false) {
+                            if let Some(f) = browse(ui, false, |ui| {
+                                self.help.field_tip(
+                                    ui.button(t("browse")),
+                                    "trust_lists",
+                                    "browse_import_file",
+                                )
+                            }) {
                                 self.state.trust.import_file = f.display().to_string();
                             }
-                            if ui
-                                .add_enabled(!busy, egui::Button::new(t("tl_import_button")))
+                            if self
+                                .help
+                                .field_tip(
+                                    ui.add_enabled(!busy, egui::Button::new(t("tl_import_button"))),
+                                    "trust_lists",
+                                    "tl_import_button",
+                                )
                                 .clicked()
                             {
                                 let op = self.state.trust_import();
@@ -1920,6 +2518,8 @@ impl HashInvApp {
                                     ui.label(
                                         egui::RichText::new(if h.is_empty() {
                                             String::new()
+                                        } else if h == "tl_id" {
+                                            self.help.field_label("trust_lists", "snapshot")
                                         } else {
                                             t(h)
                                         })
@@ -1936,7 +2536,15 @@ impl HashInvApp {
                                         .selected
                                         .as_ref()
                                         .is_some_and(|x| x.id == s.id);
-                                    if ui.selectable_label(sel, &s.id).clicked() {
+                                    if self
+                                        .help
+                                        .field_tip(
+                                            ui.selectable_label(sel, &s.id),
+                                            "trust_lists",
+                                            "snapshot",
+                                        )
+                                        .clicked()
+                                    {
                                         inspect = Some(i);
                                     }
                                     ui.monospace(&s.sha256[..s.sha256.len().min(16)])
@@ -1944,7 +2552,15 @@ impl HashInvApp {
                                     ui.label(format!("{} / {}", s.services, s.entries));
                                     let spec = anchor_spec(s);
                                     let mut on = used.contains(&spec);
-                                    if ui.checkbox(&mut on, t("tl_use_anchor")).changed() {
+                                    if self
+                                        .help
+                                        .field_tip(
+                                            ui.checkbox(&mut on, t("tl_use_anchor")),
+                                            "trust_lists",
+                                            "tl_use_anchor",
+                                        )
+                                        .changed()
+                                    {
                                         anchor = Some((spec, on));
                                     }
                                     ui.end_row();
@@ -1990,9 +2606,14 @@ impl HashInvApp {
                     }
                 });
             ui.horizontal(|ui| {
-                ui.label(t("filter"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.state.trust.filter).desired_width(240.0),
+                ui.label(self.help.field_label("trust_lists", "filter"));
+                self.help.field_tip(
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.state.trust.filter)
+                            .desired_width(240.0),
+                    ),
+                    "trust_lists",
+                    "filter",
                 );
             });
             let services = self.state.trust.services();
@@ -2048,6 +2669,7 @@ impl HashInvApp {
             apply_theme(ui.ctx());
             self.themed = true;
         }
+        self.help.set_lang(&self.state.ui_lang);
         self.drain();
         if self.state.is_running() || self.state.create.busy {
             // Keep the elapsed timer moving even when no event arrives (large files).
@@ -2062,6 +2684,18 @@ impl HashInvApp {
             Tab::Create => self.create_tab(ui),
             Tab::TrustLists => self.trust_tab(ui),
         }
+        self.help.show(ui.ctx());
+        for (action, details) in self.help.take_events() {
+            self.state.ui.note(&action, details);
+        }
+    }
+
+    pub fn help(&self) -> &Help {
+        &self.help
+    }
+
+    pub fn help_mut(&mut self) -> &mut Help {
+        &mut self.help
     }
 }
 

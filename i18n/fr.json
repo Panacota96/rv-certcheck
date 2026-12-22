@@ -577,6 +577,989 @@
     "err_ca_folder": "Indiquez le dossier de l'AC.",
     "err_module": "Indiquez le module PKCS#11.",
     "err_tl_file": "Fichier de liste de confiance introuvable",
-    "ca_records": "Enregistrements"
+    "ca_records": "Enregistrements",
+    "remove_mark": "x",
+    "validation_date": "2026-06-01",
+    "tsa_url": "URL TSA",
+    "certificate_text": "certificate.txt",
+    "csr_file": "request.csr",
+    "md5": "md5",
+    "sha1": "sha1",
+    "sha256": "sha256",
+    "sha512": "sha512",
+    "sha3_256": "sha3-256",
+    "blake3": "blake3"
+  },
+  "help": {
+    "panel": {
+      "open": "Mode d'emploi",
+      "open_tip": "Aide de cet écran : à quoi il sert, les étapes, chaque champ (obligatoire ou facultatif) et ce qu'il écrit.",
+      "title": "Mode d'emploi",
+      "close": "Fermer",
+      "screens": "Écran :",
+      "purpose": "À quoi sert cet écran",
+      "steps": "Étapes",
+      "fields": "Champs et boutons",
+      "required_note": "Les champs marqués * sont obligatoires. Survolez un champ de la fenêtre pour voir ce qu'il signifie.",
+      "col_field": "Champ (tel qu'affiché)",
+      "col_meaning": "Ce qu'il signifie",
+      "col_required": "Obligatoire ?",
+      "col_input": "Quoi saisir",
+      "col_validation": "Invalide si",
+      "yes": "Obligatoire",
+      "no": "Facultatif",
+      "button": "Bouton",
+      "default": "par défaut : %{value}",
+      "outputs": "Ce qu'il écrit et affiche",
+      "read_only": "Les éléments de preuve ne sont jamais modifiés : les outils Rakvor les lisent seulement. Chaque résultat est un signal, pas un verdict : il dit ce qui a été observé, pas ce que cela prouve.",
+      "guide": "Guide complet (français)",
+      "guide_file": "quick-guide.fr.md",
+      "guide_open": "Ouvrir le guide",
+      "guide_missing": "Introuvable à côté de ce programme (copie portable ou version de développement) : voir docs/quick-guide.fr.md dans le zip de la version ou le dépôt.",
+      "escape": "La touche Échap ferme aussi ce panneau."
+    },
+    "analyze": {
+      "title": "Analyser",
+      "purpose": "Examinez des certificats, des chaînes et les fichiers associés à une date et pour un usage donnés. Les contrôles fournissent des indices selon les paramètres choisis et n'établissent ni l'authenticité ni l'intégrité du contenu.",
+      "steps": [
+        "Ajoutez des fichiers ou des dossiers, ou choisissez un dossier d'affaire partagé existant.",
+        "Choisissez les ancres de confiance, le moment, l'usage et les sources de révocation. Sans ancre, la chaîne ne peut pas être déclarée de confiance par rapport à une racine choisie. Sous Windows en v0.1, laissez Magasin du système décoché. Exportez la racine et ajoutez le fichier comme ancre.",
+        "Choisissez les algorithmes de hachage et les paramètres des rapports. Vérifiez les options d'horodatage et de signature, puis lancez l'analyse.",
+        "Sélectionnez un élément et un certificat de sa chaîne pour consulter les détails. Une fois l'analyse terminée, ouvrez le rapport ou le dossier des journaux."
+      ],
+      "outputs": [
+        "Une analyse autonome écrit les statistiques et les rapports par élément dans <sortie>/reports/<RUN-ID>/, et le journal d'audit audit.jsonl, révélateur de modification, ainsi que les fichiers associés dans <sortie>/logs/<RUN-ID>/.",
+        "En mode affaire, reports/ et logs/ sont placés sous <affaire>/runs/rv-certcheck/<RUN-ID>/ et une entrée est ajoutée à case-log.jsonl.",
+        "Les résultats montrent les constats, les contrôles de chaîne et les motifs OpenSSL selon les ancres, le moment et l'usage configurés. Une empreinte concordante compare les octets à une référence enregistrée. Elle n'établit ni leur origine ni la véracité de leur contenu.",
+        "L'audit consigne les empreintes de environment.json, hashes.csv, des rapports produits par élément (custody, technical, summary), des rapports statistics et, le cas échéant, de chain.json et certificate.txt dans items/<élément>/. Ouvrez statistics.<lang>.html pour voir la synthèse.",
+        "Les requêtes de révocation et d'horodatage sont indépendantes. Définissez RV_NO_UPDATE_CHECK=1 avant le lancement pour éviter la recherche de mises à jour.",
+        "Exécutez verify-log séparément sur audit.jsonl. Un succès indique qu'aucune entrée modifiée, supprimée ou réordonnée n'a été détectée. Détecter une troncature ou une réécriture complète exige un ancrage externe. La copie lisible audit.log n'est pas vérifiée."
+      ],
+      "field": {
+        "ui_lang": {
+          "meaning": "Change la langue de l'interface et de l'aide.",
+          "input": "English, Español ou Français.",
+          "required": "no",
+          "default": "Anglais",
+          "validation": ""
+        },
+        "add_files": {
+          "meaning": "Ajoute un ou plusieurs fichiers à la liste des éléments à examiner.",
+          "input": "Sous Windows, sélectionnez les fichiers dans la boîte de dialogue.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "add_folder": {
+          "meaning": "Ajoute un dossier à la liste des éléments à examiner.",
+          "input": "Sous Windows, sélectionnez un dossier dans la boîte de dialogue.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "evidence_path": {
+          "meaning": "Saisissez un chemin pour ajouter un élément à examiner. Il faut au moins un chemin ou un dossier d'affaire pour lancer l'analyse.",
+          "input": "Saisissez le chemin d'un fichier ou dossier, puis appuyez sur Entrée ou cliquez sur Ajouter le chemin. Vous pouvez aussi déposer les fichiers ou dossiers sur la fenêtre.",
+          "required": "no",
+          "default": "Vide",
+          "validation": ""
+        },
+        "add_path": {
+          "meaning": "Ajoute à la liste le chemin saisi.",
+          "input": "Cliquez après avoir saisi le chemin d'un fichier ou dossier.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_input": {
+          "meaning": "Retire un chemin de la liste des éléments à examiner et laisse l'original en place.",
+          "input": "Cliquez sur x à côté du chemin.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "subfolders": {
+          "meaning": "Inclut les sous-dossiers lors de l'analyse d'un dossier.",
+          "input": "Cochez ou décochez la case.",
+          "required": "no",
+          "default": "Activée",
+          "validation": ""
+        },
+        "case_dir": {
+          "meaning": "Associe l'analyse à une affaire partagée et fixe l'emplacement des résultats. Sans chemins explicites, l'analyse prend les éléments enregistrés dans l'affaire.",
+          "input": "Saisissez ou sélectionnez un dossier d’affaire. RV Hub peut renseigner ce champ.",
+          "required": "no",
+          "default": "Vide lors d'un lancement autonome",
+          "validation": "Vérifiez le chemin. Sans case.json, vous devez fournir une référence pour y créer une affaire."
+        },
+        "browse_case_dir": {
+          "meaning": "Associe l'analyse à une affaire partagée et fixe l'emplacement des résultats. Sans chemins explicites, l'analyse prend les éléments enregistrés dans l'affaire.",
+          "input": "Choisissez dans la boîte de dialogue Windows.",
+          "required": "button",
+          "default": "",
+          "validation": "Vérifiez le chemin. Sans case.json, vous devez fournir une référence pour y créer une affaire."
+        },
+        "anchor_rakvor": {
+          "meaning": "Ajoute la racine Rakvor fournie avec l'application comme ancre de confiance.",
+          "input": "Cochez la case pour utiliser cette racine lors de la validation des chaînes.",
+          "required": "no",
+          "default": "Désactivée",
+          "validation": ""
+        },
+        "anchor_system": {
+          "meaning": "Lit les racines du système sur les plateformes autres que Windows.",
+          "input": "Sous Windows en v0.1, laissez cette case décochée. Exportez la racine et ajoutez le fichier comme ancre.",
+          "required": "no",
+          "default": "Désactivée",
+          "validation": "Sous Windows en v0.1, le logiciel ne lit pas le magasin du système. Si vous le sélectionnez, l'analyse continue sans ancre. Les résultats indiquent ANALYSIS_STEP_FAILED pour les éléments décodés."
+        },
+        "anchor_file": {
+          "meaning": "Ajoute un fichier de certificats comme source d'ancres de confiance.",
+          "input": "Saisissez le chemin d'un fichier PEM, DER ou PKCS#7 existant, puis appuyez sur Entrée ou ajoutez le chemin. Vous pouvez aussi parcourir les fichiers.",
+          "required": "no",
+          "default": "Aucun fichier",
+          "validation": ""
+        },
+        "add_anchor": {
+          "meaning": "Ajoute un fichier de certificats comme source d'ancres de confiance.",
+          "input": "Ajoutez le chemin saisi.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "browse_anchor_file": {
+          "meaning": "Ajoute un fichier de certificats comme source d'ancres de confiance.",
+          "input": "Choisissez dans la boîte de dialogue Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_anchor_file": {
+          "meaning": "Retire un fichier de certificats des sources d'ancres sélectionnées.",
+          "input": "Cliquez sur x à côté du fichier.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_anchor_list": {
+          "meaning": "Retire un instantané de liste de confiance des sources d'ancres sélectionnées.",
+          "input": "Cliquez sur x à côté de l'instantané.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "anchor_tl": {
+          "meaning": "Ajoute un instantané enregistré de liste de confiance comme source d'ancres.",
+          "input": "Choisissez un instantané dès qu'au moins un est disponible.",
+          "required": "no",
+          "default": "Aucun instantané sélectionné",
+          "validation": ""
+        },
+        "at_now": {
+          "meaning": "Vérifie les chaînes à l'heure de l'analyse.",
+          "input": "Sélectionnez maintenant.",
+          "required": "no",
+          "default": "Maintenant",
+          "validation": ""
+        },
+        "at_date": {
+          "meaning": "Vérifie les chaînes à l'instant indiqué dans le champ de date.",
+          "input": "Sélectionnez date.",
+          "required": "no",
+          "default": "Maintenant",
+          "validation": ""
+        },
+        "at_signing": {
+          "meaning": "Utilise l'heure de génération du jeton d'horodatage pour la chaîne du signataire lorsqu'elle est fournie. Ici les certificats ordinaires n'ont pas d'heure de signature et utilisent l'heure de l'analyse.",
+          "input": "Sélectionnez heure de signature.",
+          "required": "no",
+          "default": "Maintenant",
+          "validation": ""
+        },
+        "validation_date": {
+          "meaning": "Fixe la date ou l'heure de référence lorsque le mode Date est sélectionné.",
+          "input": "Saisissez AAAA-MM-JJ (minuit UTC) ou une date et heure RFC 3339, p. ex. 2026-06-01T12:00:00Z.",
+          "required": "yes",
+          "default": "",
+          "validation": "Obligatoire en mode Date. Une valeur vide ou inconnue est refusée. Les valeurs now et signing-time sont aussi acceptées."
+        },
+        "purpose": {
+          "meaning": "Choisit l'usage prévu du certificat à vérifier.",
+          "input": "Choisissez any, tls-server, tls-client, code-signing, document-signing, email ou timestamping.",
+          "required": "no",
+          "default": "any",
+          "validation": ""
+        },
+        "crl_files": {
+          "meaning": "Ajoute des listes locales de révocation de certificats aux sources déjà présentes dans les éléments examinés.",
+          "input": "Saisissez le chemin d'une CRL existante, puis appuyez sur Entrée ou ajoutez le chemin. Vous pouvez aussi parcourir les fichiers.",
+          "required": "no",
+          "default": "Aucune CRL supplémentaire",
+          "validation": ""
+        },
+        "add_crl": {
+          "meaning": "Ajoute des listes locales de révocation de certificats aux sources déjà présentes dans les éléments examinés.",
+          "input": "Ajoutez le chemin saisi.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "browse_crl": {
+          "meaning": "Ajoute des listes locales de révocation de certificats aux sources déjà présentes dans les éléments examinés.",
+          "input": "Choisissez dans la boîte de dialogue Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_crl": {
+          "meaning": "Retire une CRL supplémentaire de la liste.",
+          "input": "Cliquez sur x à côté de son chemin.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "ocsp_files": {
+          "meaning": "Ajoute des réponses OCSP locales aux sources déjà présentes dans les éléments examinés.",
+          "input": "Saisissez le chemin d'une réponse OCSP existante, puis appuyez sur Entrée ou ajoutez le chemin. Vous pouvez aussi parcourir les fichiers.",
+          "required": "no",
+          "default": "Aucune réponse supplémentaire",
+          "validation": ""
+        },
+        "add_ocsp": {
+          "meaning": "Ajoute des réponses OCSP locales aux sources déjà présentes dans les éléments examinés.",
+          "input": "Ajoutez le chemin saisi.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "browse_ocsp": {
+          "meaning": "Ajoute des réponses OCSP locales aux sources déjà présentes dans les éléments examinés.",
+          "input": "Choisissez dans la boîte de dialogue Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "remove_ocsp": {
+          "meaning": "Retire une réponse OCSP supplémentaire de la liste.",
+          "input": "Cliquez sur x à côté de son chemin.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "online_box": {
+          "meaning": "Autorise les requêtes réseau pour les CRL et OCSP à partir des URL des certificats.",
+          "input": "Cochez la case pour autoriser les requêtes. Le journal d'audit et chain.json en consignent les détails.",
+          "required": "no",
+          "default": "Désactivée",
+          "validation": ""
+        },
+        "p12_password": {
+          "meaning": "Déverrouille les éléments PKCS#12 protégés et les clés chiffrées prises en charge.",
+          "input": "Saisissez le mot de passe dans le champ masqué si le fichier en a besoin.",
+          "required": "no",
+          "default": "Vide",
+          "validation": ""
+        },
+        "hashes": {
+          "meaning": "Sélectionne les algorithmes utilisés pour calculer les empreintes des fichiers examinés.",
+          "input": "Laissez un ou deux algorithmes cochés. Le dernier algorithme sélectionné ne peut pas être décoché.",
+          "required": "yes",
+          "default": "",
+          "validation": "SHA-256 au départ. Si aucun choix ne correspond aux algorithmes du registre de l’affaire, l’analyse en ajoute un ou remplace le deuxième choix."
+        },
+        "report_lang": {
+          "meaning": "Définit la langue des rapports indépendamment de celle de l'interface.",
+          "input": "Choisissez l'anglais, l'espagnol, le français ou les trois.",
+          "required": "no",
+          "default": "Anglais",
+          "validation": ""
+        },
+        "out_dir": {
+          "meaning": "Définit le dossier parent des journaux et rapports d'une analyse autonome. En mode affaire, le dossier d'affaire détermine le chemin.",
+          "input": "Saisissez ou sélectionnez un dossier accessible en écriture. Valeur initiale : rakvor-out.",
+          "required": "yes",
+          "default": "",
+          "validation": "Sans dossier d'affaire, un chemin vide désactive le démarrage. Avec un dossier d'affaire, le champ est verrouillé."
+        },
+        "browse_out_dir": {
+          "meaning": "Définit le dossier parent des journaux et rapports d'une analyse autonome. En mode affaire, le dossier d'affaire détermine le chemin.",
+          "input": "Choisissez dans la boîte de dialogue Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "examiner": {
+          "meaning": "Identifie la personne chargée de l'examen dans les rapports et le journal d'audit.",
+          "input": "Saisissez un nom ou un identifiant.",
+          "required": "no",
+          "default": "Le nom d'utilisateur du système d'exploitation",
+          "validation": ""
+        },
+        "case_id": {
+          "meaning": "Ajoute une référence d'affaire à l'analyse.",
+          "input": "Pour une affaire existante, laissez le champ vide ou saisissez la référence exacte.",
+          "required": "no",
+          "default": "Vide. Une affaire existante fournit sa référence",
+          "validation": "Si le dossier ne contient pas case.json, la référence est obligatoire. L’analyse crée alors une affaire dans ce dossier."
+        },
+        "jurisdiction": {
+          "meaning": "Choisit la fiche de traçabilité pour les analyses hors affaire et les nouvelles affaires. Une affaire existante conserve sa juridiction.",
+          "input": "Choisissez la Colombie ou la France.",
+          "required": "no",
+          "default": "Colombie",
+          "validation": ""
+        },
+        "tsa": {
+          "meaning": "Demande un horodatage RFC 3161 pour l'empreinte en tête de la chaîne d'audit. Cette option peut utiliser le réseau indépendamment des contrôles de révocation en ligne.",
+          "input": "Décochez la case pour ignorer la demande.",
+          "required": "no",
+          "default": "Activée",
+          "validation": ""
+        },
+        "tsa_url": {
+          "meaning": "Définit l'adresse de l'autorité d'horodatage lorsque l'option est activée.",
+          "input": "Saisissez l'URL de l'autorité. Si la requête échoue, elle est consignée comme en attente.",
+          "required": "no",
+          "default": "http://timestamp.digicert.com",
+          "validation": ""
+        },
+        "sign_cert": {
+          "meaning": "La signature des PDF exige un fichier PKCS#12 contenant un certificat et une clé privée RSA.",
+          "input": "Saisissez le chemin d'un fichier .p12 ou .pfx existant ou parcourez les dossiers.",
+          "required": "no",
+          "default": "Vide. Aucune signature de PDF demandée",
+          "validation": "Une clé non prise en charge ou un mot de passe incorrect arrête l'analyse avant le traitement des éléments de preuve."
+        },
+        "browse_sign_cert": {
+          "meaning": "La signature des PDF exige un fichier PKCS#12 contenant un certificat et une clé privée RSA.",
+          "input": "Choisissez un fichier .p12 ou .pfx.",
+          "required": "button",
+          "default": "",
+          "validation": "Une clé non prise en charge ou un mot de passe incorrect arrête l'analyse avant le traitement des éléments de preuve."
+        },
+        "sign_pass": {
+          "meaning": "Déverrouille le fichier PKCS#12 contenant la clé privée RSA pour signer les PDF.",
+          "input": "Saisissez le mot de passe dans le champ masqué si le fichier de signature en a besoin.",
+          "required": "no",
+          "default": "Vide",
+          "validation": "Une clé non prise en charge ou un mot de passe incorrect arrête l'analyse avant le traitement des éléments de preuve."
+        },
+        "start": {
+          "meaning": "Lance l'analyse. Le bouton est désactivé si aucun chemin ni dossier d'affaire n'est indiqué, ou si le dossier de sortie est vide en mode autonome.",
+          "input": "Cliquez après avoir configuré l'analyse. Le formulaire vérifie les paramètres avant le lancement.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "cancel": {
+          "meaning": "Demande un arrêt entre les fichiers ou pendant le calcul des empreintes, après un bloc. Des rapports partiels peuvent être écrits. Les étapes suivantes de production des rapports ne vérifient pas la demande d'arrêt.",
+          "input": "Cliquez pendant l'analyse.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "evidence_ids": {
+          "meaning": "Affiche les identifiants disponibles des éléments de l'affaire et les résultats du registre. La comparaison exige une empreinte calculée, une entrée correspondante et un algorithme commun.",
+          "input": "Cliquez sur le titre pour développer ou replier la liste.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_report": {
+          "meaning": "Ouvre la page HTML des statistiques de l'analyse.",
+          "input": "Cliquez lorsqu'un résultat est disponible.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_logs": {
+          "meaning": "Ouvre le dossier des journaux de l'analyse.",
+          "input": "Cliquez lorsqu'un résultat est disponible.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "warnings": {
+          "meaning": "Affiche les avertissements recueillis pendant l'analyse.",
+          "input": "Cliquez sur le titre lorsque des avertissements sont présents.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "result_row": {
+          "meaning": "Affiche les détails de chaîne disponibles pour un élément analysé.",
+          "input": "Cliquez sur un nom de fichier dans le tableau des résultats.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "chain_node": {
+          "meaning": "Affiche les champs du certificat d'un noeud de la chaîne sélectionnée.",
+          "input": "Cliquez sur le sujet du certificat dans la vue de chaîne.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "certificate_text": {
+          "meaning": "Affiche, lorsqu'il est disponible, le texte du certificat produit par OpenSSL pour l'élément sélectionné.",
+          "input": "Cliquez sur certificate.txt pour développer ou replier l'aperçu.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "md5": {
+          "meaning": "Inclut cette empreinte pour les fichiers examinés.",
+          "input": "Laissez un ou deux algorithmes cochés. Le dernier algorithme sélectionné ne peut pas être décoché.",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": ""
+        },
+        "sha1": {
+          "meaning": "Inclut cette empreinte pour les fichiers examinés.",
+          "input": "Laissez un ou deux algorithmes cochés. Le dernier algorithme sélectionné ne peut pas être décoché.",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": ""
+        },
+        "sha256": {
+          "meaning": "Inclut cette empreinte pour les fichiers examinés.",
+          "input": "Laissez un ou deux algorithmes cochés. Le dernier algorithme sélectionné ne peut pas être décoché.",
+          "required": "no",
+          "default": "Activé",
+          "validation": ""
+        },
+        "sha512": {
+          "meaning": "Inclut cette empreinte pour les fichiers examinés.",
+          "input": "Laissez un ou deux algorithmes cochés. Le dernier algorithme sélectionné ne peut pas être décoché.",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": ""
+        },
+        "sha3_256": {
+          "meaning": "Inclut cette empreinte pour les fichiers examinés.",
+          "input": "Laissez un ou deux algorithmes cochés. Le dernier algorithme sélectionné ne peut pas être décoché.",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": ""
+        },
+        "blake3": {
+          "meaning": "Inclut cette empreinte pour les fichiers examinés.",
+          "input": "Laissez un ou deux algorithmes cochés. Le dernier algorithme sélectionné ne peut pas être décoché.",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": ""
+        }
+      }
+    },
+    "create": {
+      "title": "Créer",
+      "purpose": "Gérez une autorité de certification (AC) interne, générez une demande de certificat ou créez du matériel de laboratoire reproductible. Le journal de chaque opération décrit les actions de l'application.",
+      "steps": [
+        "Pour Émettre, Révoquer et CRL, ouvrez d'abord l'AC concernée. Vous pouvez aussi ouvrir ou vérifier une AC séparément.",
+        "Indiquez le dossier d'exécution. Pour utiliser un jeton matériel, saisissez le module PKCS#11 et listez les jetons disponibles, ou indiquez le module et le numéro de série dans l'assistant. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
+        "Le passage à une CSR conserve les saisies précédentes. Vérifiez le sujet et les SAN avant l'émission. Chaque champ vide reprend la valeur de la CSR. Chaque champ rempli la remplace.",
+        "Un certificat tls-server exige au moins un SAN de type DNS ou IP, avec ou sans CSR.",
+        "Choisissez un assistant, remplissez les champs de l'opération et cliquez sur Exécuter. Saisissez les mots de passe et codes PIN uniquement dans les champs masqués.",
+        "Lisez le résumé de l'opération, puis ouvrez les fichiers, le rapport ou les journaux disponibles à l'aide des boutons."
+      ],
+      "outputs": [
+        "Les opérations écrivent report.json et report.txt dans <exécutions>/reports/<RUN-ID>/ et le journal d'audit audit.jsonl, révélateur de modification, dans <exécutions>/logs/<RUN-ID>/.",
+        "La création d'une racine et l'import d'une AC enregistrent les métadonnées de l'AC, son certificat public et issued.jsonl dans le dossier d'AC choisi. Une émission écrit les certificats dans certs/ et consigne l'émission dans issued.jsonl. Le profil examiner écrit <série>.p12 à côté du nouveau fichier de clé (par défaut dans subjects/).",
+        "La révocation est consignée dans issued.jsonl. CRL écrit crl/<numéro>.crl et crl/latest.crl. Les nouvelles clés sont écrites dans le fichier choisi ou par défaut, ou créées sur le jeton sélectionné.",
+        "L'assistant CSR écrit la demande dans le fichier choisi. Le jeu de laboratoire écrit les fichiers de test et expected_findings.json dans le dossier choisi. Les clés de laboratoire sont publiques.",
+        "L'audit consigne le SHA-256 de environment.json et de chaque rapport écrit. Selon l'opération, file_written consigne les empreintes disponibles de ca.json, des certificats d'AC et des certificats émis, des nouveaux fichiers de clé chiffrés, du PKCS#12 de l'examinateur, des deux fichiers CRL, de la CSR ou de expected_findings.json.",
+        "Exécutez verify-log séparément sur audit.jsonl. Un succès indique qu'aucune entrée modifiée, supprimée ou réordonnée n'a été détectée. Détecter une troncature ou une réécriture complète exige un ancrage externe. La copie lisible audit.log n'est pas vérifiée."
+      ],
+      "field": {
+        "ca_folder": {
+          "meaning": "Désigne le dossier de l'autorité de certification (AC) à ouvrir ou à vérifier.",
+          "input": "Saisissez ou sélectionnez son chemin. Émettre, Révoquer et CRL utilisent l'AC déjà ouverte.",
+          "required": "yes",
+          "default": "",
+          "validation": "Pour ouvrir ou vérifier, indiquez le chemin d'un dossier d'AC lisible par l'application."
+        },
+        "browse_ca_folder": {
+          "meaning": "Désigne le dossier de l'autorité de certification (AC) à ouvrir ou à vérifier.",
+          "input": "Choisissez dans la boîte de dialogue Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_ca": {
+          "meaning": "Ouvre le dossier d'AC indiqué et affiche ses métadonnées et les certificats émis.",
+          "input": "Cliquez après avoir indiqué un dossier d'AC et un dossier d'exécution. Le bouton est désactivé pendant une opération.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "verify_ca": {
+          "meaning": "Contrôle la chaîne d'empreintes du journal d'émission de l'AC et les fichiers enregistrés qu'elle couvre. Le résultat porte uniquement sur ces contrôles.",
+          "input": "Cliquez après avoir indiqué un dossier d'AC et un dossier d'exécution. Le bouton est désactivé pendant une opération.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "runs_folder": {
+          "meaning": "Définit la destination des journaux et rapports des opérations, y compris les imports depuis Listes de confiance.",
+          "input": "Saisissez ou sélectionnez un dossier accessible en écriture.",
+          "required": "yes",
+          "default": "",
+          "validation": "Un chemin vide est refusé. Valeur initiale : rakvor-out."
+        },
+        "browse_runs_folder": {
+          "meaning": "Définit la destination des journaux et rapports des opérations, y compris les imports depuis Listes de confiance.",
+          "input": "Choisissez dans la boîte de dialogue Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "token_module": {
+          "meaning": "Définit le chemin du module PKCS#11 pour lister et choisir les jetons. La liste précédente reste visible si vous changez le chemin.",
+          "input": "Saisissez le chemin d'une bibliothèque PKCS#11, par exemple un fichier .dll sous Windows. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
+          "required": "yes",
+          "default": "",
+          "validation": "Obligatoire pour lister les jetons. Le chemin doit désigner un module PKCS#11 qui peut être chargé."
+        },
+        "list_tokens": {
+          "meaning": "Liste les emplacements et les numéros de série des jetons sans demander de code PIN. Changer le chemin du module ne met pas à jour la liste.",
+          "input": "Cliquez après avoir saisi le chemin du module PKCS#11. Le bouton est désactivé pendant une opération. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_new_root": {
+          "meaning": "Ouvre l'assistant de création d'une AC racine interne et de sa clé.",
+          "input": "Sélectionnez ce bouton pour afficher le formulaire.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_import": {
+          "meaning": "Ouvre l'assistant pour gérer localement un certificat d'AC existant et sa clé correspondante.",
+          "input": "Sélectionnez ce bouton pour afficher le formulaire.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_issue": {
+          "meaning": "Ouvre l'assistant d'émission d'un certificat par l'AC ouverte.",
+          "input": "Ouvrez une AC existante ou créez-en une avant d'exécuter cet assistant.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_revoke": {
+          "meaning": "Ouvre l'assistant pour consigner la révocation d'un certificat émis par l'AC ouverte.",
+          "input": "Ouvrez l'AC émettrice avant d'exécuter cet assistant.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_crl": {
+          "meaning": "Ouvre l'assistant de signature d'une liste de révocation par l'AC ouverte.",
+          "input": "Ouvrez l'AC émettrice avant d'exécuter cet assistant.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_csr": {
+          "meaning": "Ouvre l'assistant pour générer une clé et une demande de signature de certificat PKCS#10.",
+          "input": "Sélectionnez ce bouton pour afficher le formulaire.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "wz_lab": {
+          "meaning": "Ouvre l'assistant pour générer du matériel de test reproductible. Les clés de laboratoire sont publiques et réservées aux tests.",
+          "input": "Sélectionnez ce bouton pour afficher le formulaire.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "new_ca_folder": {
+          "meaning": "Définit la destination pour Nouvelle racine ou Importer une AC existante.",
+          "input": "Saisissez le chemin d'un dossier d'AC nouveau ou vide.",
+          "required": "yes",
+          "default": "",
+          "validation": "Un chemin vide ou une destination contenant déjà des fichiers est refusé."
+        },
+        "ca_id": {
+          "meaning": "Identifie l'AC à créer ou à importer.",
+          "input": "Saisissez un identifiant, p. ex. lab-issuing-2026.",
+          "required": "yes",
+          "default": "",
+          "validation": "Obligatoire pour créer une racine ou importer une AC existante. Une valeur vide est refusée."
+        },
+        "subject": {
+          "meaning": "Définit le nom distinctif d'une racine, d'une CSR ou d'un certificat. Lors de l'émission à partir d'une CSR, laissez ce champ vide pour conserver son sujet. Toute saisie remplace le sujet entier.",
+          "input": "Séparez les paires ATTRIBUT=valeur par des virgules, p. ex. C=CO,O=Example,CN=Lab CA.",
+          "required": "yes",
+          "default": "",
+          "validation": "Obligatoire pour créer une racine, créer une CSR ou émettre sans CSR. Les attributs du nom distinctif doivent être valides."
+        },
+        "key_type": {
+          "meaning": "Choisit l'algorithme et la taille ou la courbe d'une nouvelle clé. Le profil examiner exige RSA.",
+          "input": "Choisissez un type pris en charge. Si vous utilisez un jeton, il doit le prendre en charge.",
+          "required": "no",
+          "default": "rsa-4096 pour une nouvelle racine et rsa-3072 pour une CSR. Dans Émettre : p-384 pour intermediate, p-256 pour tsa et tls-server, rsa-3072 pour code-signing et examiner",
+          "validation": ""
+        },
+        "validity_days": {
+          "meaning": "Définit la durée de validité demandée pour une nouvelle racine ou un certificat émis.",
+          "input": "Saisissez un nombre entier positif de jours.",
+          "required": "yes",
+          "default": "",
+          "validation": "Une valeur vide, nulle ou non entière est refusée. Valeurs initiales : 7300 pour une nouvelle racine et 825 pour une émission."
+        },
+        "key_file_mode": {
+          "meaning": "Permet de choisir entre un fichier chiffré et un jeton PKCS#11 pour la clé. Le profil examiner utilise toujours un fichier.",
+          "input": "Sélectionnez fichier chiffré.",
+          "required": "no",
+          "default": "Fichier chiffré",
+          "validation": ""
+        },
+        "key_token_mode": {
+          "meaning": "Permet de choisir entre un fichier chiffré et un jeton PKCS#11 pour la clé. Le profil examiner utilise toujours un fichier.",
+          "input": "Sélectionnez jeton.",
+          "required": "no",
+          "default": "Fichier chiffré",
+          "validation": ""
+        },
+        "existing_key": {
+          "meaning": "Localise la clé privée existante pour importer l'AC.",
+          "input": "la clé chiffrée existante (.p8 ou .pfx)",
+          "required": "yes",
+          "default": "",
+          "validation": "L'import exige un fichier de clé correspondant."
+        },
+        "key_file": {
+          "meaning": "Définit la destination de la nouvelle clé chiffrée.",
+          "input": "Pour une nouvelle clé, saisissez un chemin vers un fichier qui n'existe pas encore ou laissez le champ vide.",
+          "required": "no",
+          "default": "Nouvelle racine : keys/<ID-AC>.key.p8 dans le dossier d'AC. Émission : un nom disponible dans subjects/ de l'AC. CSR : le chemin de la demande avec l'extension key.p8",
+          "validation": ""
+        },
+        "key_password": {
+          "meaning": "Protège un nouveau fichier de clé chiffré.",
+          "input": "Saisissez le mot de passe dans le champ masqué. Une nouvelle clé exige un mot de passe non vide et sa confirmation.",
+          "required": "yes",
+          "default": "",
+          "validation": "Un mot de passe vide est refusé pour une nouvelle clé."
+        },
+        "password_again": {
+          "meaning": "Confirme le mot de passe d'une nouvelle clé enregistrée dans un fichier ou du conteneur PKCS#12 du profil examiner.",
+          "input": "Saisissez à nouveau le mot de passe correspondant dans le champ masqué.",
+          "required": "yes",
+          "default": "",
+          "validation": "Les deux saisies doivent correspondre."
+        },
+        "module": {
+          "meaning": "Désigne la bibliothèque PKCS#11 de la clé sur jeton utilisée par cet assistant.",
+          "input": "Saisissez un chemin ou choisissez un jeton pour copier son numéro de série et le chemin actuel du module. Listez à nouveau les jetons si vous changez le chemin.",
+          "required": "yes",
+          "default": "",
+          "validation": "Le mode jeton exige un module qui peut être chargé et un numéro de série."
+        },
+        "token_serial": {
+          "meaning": "Identifie le jeton matériel destiné à la clé.",
+          "input": "Saisissez le numéro de série du jeton ou sélectionnez-le dans la liste.",
+          "required": "yes",
+          "default": "",
+          "validation": "En mode jeton, un numéro vide est refusé et le jeton doit être accessible au module."
+        },
+        "pick_token": {
+          "meaning": "Copie dans l'assistant le numéro de série choisi et le chemin actuel du module. La liste peut encore afficher les jetons du module précédent.",
+          "input": "Sélectionnez un numéro de série après avoir listé les jetons. Après avoir changé le chemin du module, listez à nouveau les jetons avant de saisir un code PIN.",
+          "required": "no",
+          "default": "Aucune sélection",
+          "validation": ""
+        },
+        "key_label": {
+          "meaning": "Donne un libellé à une nouvelle clé sur jeton ou consigne un libellé facultatif pour une clé importée.",
+          "input": "Saisissez un libellé descriptif.",
+          "required": "no",
+          "default": "La nouvelle racine utilise l’identifiant de l’AC suivi du suffixe ci-dessous. Émettre utilise le profil et CSR utilise csr-key. L’importation laisse le champ vide",
+          "validation": "Pour une racine, le libellé de la clé du jeton se termine toujours par \" [root, --confirm-root]\", même si vous le personnalisez."
+        },
+        "pin": {
+          "meaning": "Déverrouille le jeton pour une opération sur une clé.",
+          "input": "Saisissez le code PIN du jeton dans le champ masqué.",
+          "required": "yes",
+          "default": "",
+          "validation": "Une nouvelle clé sur jeton exige un code PIN non vide."
+        },
+        "confirm_root": {
+          "meaning": "Confirme la création d'une nouvelle clé racine sur le jeton sélectionné.",
+          "input": "Cochez la case uniquement pour le jeton destiné à la racine.",
+          "required": "yes",
+          "default": "",
+          "validation": "Sans confirmation, la création de la racine sur jeton est refusée. Case décochée au départ."
+        },
+        "ca_cert_file": {
+          "meaning": "Identifie le certificat d'AC existant à enregistrer dans le nouveau dossier.",
+          "input": "Saisissez le chemin du certificat, p. ex. issuing.crt.",
+          "required": "yes",
+          "default": "",
+          "validation": "Le certificat doit être lisible, satisfaire aux exigences d’une AC et correspondre à la clé publique."
+        },
+        "key_id": {
+          "meaning": "L’importation compare le certificat à la clé publique du jeton associée à ce CKA_ID.",
+          "input": "Saisissez son CKA_ID PKCS#11 en hexadécimal.",
+          "required": "yes",
+          "default": "",
+          "validation": "L’importation ne vérifie ni la disponibilité de la clé privée ni sa capacité à signer."
+        },
+        "profile": {
+          "meaning": "Choisit le profil d'émission. L'AC ouverte doit l'autoriser. Le profil client-internal est désactivé dans l'attente d'une CP/CPS.",
+          "input": "Choisissez un profil actif. Changer de profil réinitialise le type de clé.",
+          "required": "no",
+          "default": "examiner",
+          "validation": ""
+        },
+        "sans": {
+          "meaning": "Définit les noms alternatifs du sujet. Lors de l'émission à partir d'une CSR, laissez ce champ vide pour conserver ses SAN. Toute saisie remplace la liste entière.",
+          "input": "Saisissez des valeurs préfixées par dns:, ip:, email: ou uri:, séparées par des virgules ou des espaces, p. ex. dns:host.example.org.",
+          "required": "no",
+          "default": "Aucun SAN saisi dans le formulaire",
+          "validation": "Un certificat tls-server exige au moins un SAN de type DNS ou IP, avec ou sans CSR."
+        },
+        "from_csr": {
+          "meaning": "Utilise une demande existante pour émettre un certificat. Le profil examiner crée toujours une nouvelle clé dans un fichier.",
+          "input": "Cochez la case pour saisir le chemin de la CSR. Les saisies précédentes restent en place. Vérifiez le sujet et les SAN avant l'émission.",
+          "required": "no",
+          "default": "Désactivée",
+          "validation": "Un champ sujet ou SAN vide reprend la valeur correspondante de la CSR. Un champ rempli la remplace."
+        },
+        "csr_file": {
+          "meaning": "Identifie la demande existante lors d'une émission à partir d'une CSR.",
+          "input": "Saisissez le chemin de la demande PKCS#10 lorsque la case est cochée.",
+          "required": "yes",
+          "default": "",
+          "validation": "La demande doit être lisible et satisfaire aux contrôles de l'AC émettrice."
+        },
+        "ca_secret": {
+          "meaning": "Déverrouille la clé de signature de l'AC ouverte pour émettre un certificat ou produire une CRL.",
+          "input": "Saisissez le mot de passe de la clé d'AC ou le code PIN du jeton dans le champ masqué.",
+          "required": "yes",
+          "default": "",
+          "validation": "Émettre et CRL refusent un champ vide. La politique du jeton régit l’accès. Une session authentifiée peut éviter la vérification du PIN. Ne tentez pas de le deviner."
+        },
+        "p12_new_password": {
+          "meaning": "Protège le conteneur PKCS#12 produit pour le profil examiner.",
+          "input": "Saisissez et confirmez le mot de passe dans les champs masqués.",
+          "required": "yes",
+          "default": "",
+          "validation": "Le profil examiner exige un mot de passe non vide et une confirmation identique."
+        },
+        "serial": {
+          "meaning": "Identifie le certificat émis dont la révocation sera consignée.",
+          "input": "Choisissez un certificat émis et encore non révoqué dans la liste de l'AC ouverte.",
+          "required": "yes",
+          "default": "",
+          "validation": "Sélectionnez un numéro de série émis qui n'a pas déjà été révoqué."
+        },
+        "reason": {
+          "meaning": "Consigne le motif de révocation dans le journal de l'AC.",
+          "input": "Choisissez un motif dans la liste.",
+          "required": "no",
+          "default": "unspecified",
+          "validation": ""
+        },
+        "revoked_at": {
+          "meaning": "Fixe la date et l'heure d'effet de la révocation enregistrée par l'AC.",
+          "input": "Saisissez une date (AAAA-MM-JJ) ou une date et heure RFC 3339, p. ex. 2026-06-01T12:00:00Z.",
+          "required": "no",
+          "default": "Heure actuelle si le champ reste vide",
+          "validation": ""
+        },
+        "next_update_days": {
+          "meaning": "Fixe le nombre de jours avant la prochaine mise à jour de la CRL.",
+          "input": "Saisissez un nombre entier positif de jours.",
+          "required": "yes",
+          "default": "",
+          "validation": "Une valeur vide, nulle ou non entière est refusée. Valeur initiale : 30."
+        },
+        "csr_out": {
+          "meaning": "Définit le chemin de la nouvelle demande de signature de certificat.",
+          "input": "Saisissez un chemin de sortie, p. ex. host.csr.",
+          "required": "yes",
+          "default": "",
+          "validation": "Indiquez un chemin de sortie non vide vers un fichier qui n'existe pas encore."
+        },
+        "lab_set": {
+          "meaning": "Sélectionne le jeu de cas de laboratoire à générer.",
+          "input": "Choisissez full ou minimal.",
+          "required": "no",
+          "default": "full",
+          "validation": ""
+        },
+        "seed": {
+          "meaning": "Définit la graine permettant de reproduire le matériel de laboratoire.",
+          "input": "Saisissez un entier positif ou nul.",
+          "required": "yes",
+          "default": "",
+          "validation": "Une valeur vide ou en dehors de la plage des entiers non signés sur 64 bits est refusée. Valeur initiale : 1."
+        },
+        "base_time": {
+          "meaning": "Fixe la date et l'heure de référence des dates du jeu de laboratoire.",
+          "input": "Saisissez une date et heure au format RFC 3339.",
+          "required": "no",
+          "default": "2026-01-01T00:00:00Z, également utilisé si le champ reste vide",
+          "validation": ""
+        },
+        "lab_out": {
+          "meaning": "Définit le dossier des fichiers de laboratoire et des constats attendus.",
+          "input": "Saisissez le dossier de destination, p. ex. lab-full-1.",
+          "required": "yes",
+          "default": "",
+          "validation": "Indiquez un chemin non vide vers un dossier nouveau ou vide."
+        },
+        "run_wizard": {
+          "meaning": "Vérifie les données de l'assistant actif et lance l'opération. Le bouton est désactivé pendant une autre opération.",
+          "input": "Remplissez le formulaire et indiquez le dossier d'exécution. Pour Émettre, Révoquer ou CRL, ouvrez d'abord l'AC.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_folder": {
+          "meaning": "Ouvre le dossier de résultats indiqué par l'opération, s'il est disponible.",
+          "input": "Cliquez lorsque l'opération fournit un dossier.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_report": {
+          "meaning": "Ouvre le fichier report.txt de l'opération.",
+          "input": "Cliquez lorsque l'opération dispose d'un dossier de rapports.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "open_logs": {
+          "meaning": "Ouvre le dossier des journaux de l'opération.",
+          "input": "Cliquez lorsque l'opération dispose d'un dossier de journaux.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "tls_sans": {
+          "meaning": "Définit les noms alternatifs du sujet pour le certificat du serveur.",
+          "input": "Saisissez des valeurs préfixées par dns:, ip:, email: ou uri:, séparées par des virgules ou des espaces, p. ex. dns:host.example.org.",
+          "required": "yes",
+          "default": "",
+          "validation": "Un certificat tls-server exige au moins un SAN de type DNS ou IP, avec ou sans CSR."
+        },
+        "csr_subject": {
+          "meaning": "Laissez ce champ vide pour conserver le sujet de la CSR. Toute saisie remplace le sujet entier.",
+          "input": "Séparez les paires ATTRIBUT=valeur par des virgules, p. ex. C=CO,O=Example,CN=Lab CA.",
+          "required": "no",
+          "validation": "",
+          "default": "Vide"
+        },
+        "import_key_password": {
+          "meaning": "Déverrouille la clé d'AC importée. PKCS#8 chiffré exige un mot de passe non vide. PKCS#12 accepte un mot de passe vide uniquement s'il ouvre le fichier.",
+          "input": "Saisissez le mot de passe de la clé existante dans le champ masqué.",
+          "required": "no",
+          "default": "Vide",
+          "validation": "Même après une importation réussie, Émettre et CRL refusent un mot de passe vide. Pour signer, protégez la clé par un mot de passe non vide avant l’importation."
+        },
+        "import_pin": {
+          "meaning": "Un champ vide envoie un PIN vide. La politique du jeton détermine si ce PIN est accepté.",
+          "input": "Saisissez le code PIN du jeton dans le champ masqué.",
+          "required": "no",
+          "default": "Vide",
+          "validation": "Une session déjà authentifiée peut éviter la vérification du PIN. Ne tentez pas de le deviner."
+        }
+      }
+    },
+    "trust_lists": {
+      "title": "Listes de confiance",
+      "purpose": "Importez et consultez des instantanés locaux de listes de confiance. L'inventaire enregistre les informations de provenance et une empreinte SHA-256. Il n'authentifie pas l'éditeur de la liste et n'établit pas qu'un service est actuellement digne de confiance.",
+      "steps": [
+        "Choisissez le dossier des instantanés et actualisez la liste si nécessaire.",
+        "Choisissez le XML de l'UE ou le CSV colombien, sélectionnez le fichier local et cliquez sur Importer.",
+        "Cliquez sur l'identifiant de l'instantané pour consulter ses métadonnées et ses services. Utilisez le filtre pour restreindre les résultats.",
+        "Cochez la case d'ancre pour utiliser l'instantané comme source d'ancres dans Analyser."
+      ],
+      "outputs": [
+        "L'import écrit <dossier des instantanés>/<eu ou co>/<ID>.json et son fichier associé .json.sha256. L'instantané enregistre le SHA-256 du fichier source ainsi que la date et l'heure de l'import.",
+        "L'import écrit aussi report.json, report.txt et le journal d'audit audit.jsonl, révélateur de modification, dans reports/<RUN-ID>/ et logs/<RUN-ID>/ sous le dossier d'exécution de Créer.",
+        "La vue de l'instantané affiche les données de services enregistrées et l'état de la signature. L'import ne vérifie pas XAdES.",
+        "L'audit consigne le SHA-256 de environment.json, de chaque rapport écrit et du JSON de l'instantané si son empreinte peut être calculée.",
+        "Exécutez verify-log séparément sur audit.jsonl. Un succès indique qu'aucune entrée modifiée, supprimée ou réordonnée n'a été détectée. Détecter une troncature ou une réécriture complète exige un ancrage externe. La copie lisible audit.log n'est pas vérifiée."
+      ],
+      "field": {
+        "tl_store": {
+          "meaning": "Définit le dossier de lecture et d'écriture des instantanés de listes de confiance.",
+          "input": "Saisissez un chemin de dossier. Quitter le champ actualise la liste.",
+          "required": "no",
+          "default": "Sous Windows, %LOCALAPPDATA%/Rakvor/rv-certcheck/trust-lists. RV_CERTCHECK_DATA permet de changer le dossier de base",
+          "validation": ""
+        },
+        "refresh": {
+          "meaning": "Recharge les instantanés du dossier indiqué.",
+          "input": "Cliquez après avoir changé le chemin ou le contenu du dossier.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "tl_eu": {
+          "meaning": "Sélectionne le format XML des listes de confiance de l'UE pour l'import.",
+          "input": "Choisissez cette option pour une LOTL de l'UE ou une TL nationale au format XML ETSI TS 119 612.",
+          "required": "no",
+          "default": "Sélectionnée",
+          "validation": ""
+        },
+        "tl_co": {
+          "meaning": "Sélectionne le format CSV colombien préparé pour l'application.",
+          "input": "Choisissez cette option pour un CSV au format colombien de l'application. Le guide de la ligne de commande indique les colonnes.",
+          "required": "no",
+          "default": "Non sélectionnée",
+          "validation": ""
+        },
+        "import_file": {
+          "meaning": "Désigne la liste de confiance locale à importer.",
+          "input": "Saisissez ou sélectionnez le chemin du fichier XML ou CSV correspondant au format choisi.",
+          "required": "yes",
+          "default": "",
+          "validation": "Le fichier doit exister et pouvoir être lu dans le format sélectionné."
+        },
+        "browse_import_file": {
+          "meaning": "Désigne la liste de confiance locale à importer.",
+          "input": "Choisissez dans la boîte de dialogue Windows.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "tl_import_button": {
+          "meaning": "Importe un instantané daté et consigne le SHA-256 du fichier source. La signature XAdES de la liste reste non vérifiée.",
+          "input": "Choisissez le type et le fichier, puis vérifiez le dossier d'exécution dans Créer. L'import est désactivé pendant une opération.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "snapshot": {
+          "meaning": "Charge un instantané enregistré et affiche ses métadonnées et ses services.",
+          "input": "Cliquez sur l'identifiant d'un instantané. L'application compare les données enregistrées à leur SHA-256 consigné.",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "tl_use_anchor": {
+          "meaning": "Ajoute ou retire cet instantané comme source d'ancres de confiance pour Analyser.",
+          "input": "Cochez ou décochez la case dans la ligne de l'instantané.",
+          "required": "no",
+          "default": "Désactivée tant que l'instantané n'est pas sélectionné ici ou dans Analyser",
+          "validation": ""
+        },
+        "filter": {
+          "meaning": "Restreint les services affichés pour l'instantané sélectionné.",
+          "input": "Saisissez une partie du nom, du prestataire, du type, du pays ou du statut. La recherche ignore la casse.",
+          "required": "no",
+          "default": "Vide. Tous les services sont affichés",
+          "validation": ""
+        }
+      }
+    }
   }
 }
