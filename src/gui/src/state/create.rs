@@ -104,10 +104,16 @@ pub struct KeyForm {
     /// CKA_ID (hex) of an existing token key (import).
     pub key_id: String,
     pub pin: MaskedField,
+    /// Module and serial the PIN was typed for (see [`KeyForm::sync_pin`]).
+    pin_for: Option<(String, String)>,
+    /// The serial was picked from a listing, so it belongs to that listing's module.
+    serial_picked: bool,
 }
 
 fn clean(s: &str) -> String {
-    s.trim().trim_matches('"').trim().to_string()
+    // One pass over quotes and spaces, so cleaning a cleaned path changes nothing.
+    s.trim_matches(|c: char| c == '"' || c.is_whitespace())
+        .to_string()
 }
 
 impl KeyForm {
@@ -214,6 +220,26 @@ impl KeyForm {
         };
         self.wipe();
         s
+    }
+
+    /// Keeps the PIN with the token it was typed for: when the module or serial changed since, the PIN is wiped,
+    /// and a serial picked from the previous module's listing is cleared. Called on every frame and before use.
+    pub fn sync_pin(&mut self) {
+        let now = (clean(&self.module), clean(&self.token_serial));
+        match &self.pin_for {
+            Some(old) if *old != now => {
+                self.pin.wipe();
+                if old.1 != now.1 {
+                    self.serial_picked = false;
+                } else if self.serial_picked {
+                    self.token_serial.clear();
+                    self.serial_picked = false;
+                }
+            }
+            Some(_) => return,
+            None => {}
+        }
+        self.pin_for = Some((clean(&self.module), clean(&self.token_serial)));
     }
 
     pub fn wipe(&mut self) {
@@ -518,6 +544,12 @@ pub struct CreateState {
     /// PKCS#11 module for `tokens list` (shared by every token key form).
     pub token_module: String,
     pub tokens: Vec<TokenInfo>,
+    // The GUI runs one operation at a time. Bind both pending and displayed slots.
+    pub(super) listing_module: Option<String>,
+    /// The last listing was discarded because the module path changed while it ran.
+    pub(super) listing_discarded: bool,
+    /// CA folder the CA key secrets were typed for (see [`CreateState::sync_ca_secrets`]).
+    pub(super) ca_secrets_for: Option<String>,
     /// The last operation's outcome.
     pub last: Option<CreationOutcome>,
     /// Folder that holds the last operation's files (Open folder).
@@ -1082,6 +1114,33 @@ impl CreateState {
         Ok(self.op(log, actor, OpKind::Verify(ca), "pki verify", params))
     }
 
+    /// Keeps the CA key password or PIN with the CA folder it was typed for: another folder can name another module.
+    pub fn sync_ca_secrets(&mut self) {
+        let now = clean(&self.ca_entry);
+        if self.ca_secrets_for.as_ref().is_some_and(|old| *old != now) {
+            self.issue.ca_secret.wipe();
+            self.crl.ca_secret.wipe();
+        }
+        self.ca_secrets_for = Some(now);
+    }
+
+    /// The open CA is not the one named in the CA folder field, or it can no longer be read with the key location it
+    /// had when it was opened. Signing or revoking then would act on a CA (and send its secret to a key) the user is not looking at.
+    fn ca_is_stale(&self) -> bool {
+        let Some(open) = &self.ca else { return false };
+        clean(&self.ca_entry) != clean(&open.dir.display().to_string())
+            || !certs::pki::open(&open.dir)
+                .is_ok_and(|now| json!(now.key) == json!(open.folder.key))
+    }
+
+    pub fn current_tokens(&mut self) -> &[TokenInfo] {
+        if self.listing_module.as_deref() != Some(clean(&self.token_module).as_str()) {
+            self.listing_module = None;
+            self.tokens.clear();
+        }
+        &self.tokens
+    }
+
     /// `tokens list` with the module in `token_module` (no login, no PIN).
     pub fn list_tokens(
         &mut self,
@@ -1089,11 +1148,14 @@ impl CreateState {
         actor: &str,
         c: &Catalog,
     ) -> Result<PreparedOp, String> {
+        self.tokens.clear();
+        self.listing_module = None;
         let m = clean(&self.token_module);
         if m.is_empty() {
             return Err(c.ui("err_module"));
         }
         self.check_out(c)?;
+        self.listing_module = Some(m.clone());
         let params =
             json!({"pkcs11_module": m, "token_serial": Value::Null, "pin_from_env": Value::Null});
         Ok(self.op(
@@ -1150,8 +1212,8 @@ impl CreateState {
         if form.mode != m {
             form.wipe();
             form.mode = m;
-            if form.module.trim().is_empty() {
-                form.module = self.token_module.clone();
+            if form.module.trim().is_empty() && form.token_serial.trim().is_empty() {
+                form.module = clean(&self.token_module);
             }
             log.note(
                 "ui_key_mode_changed",
@@ -1169,7 +1231,16 @@ impl CreateState {
 
     /// Picks a token from `tokens list` for the key form of `w`.
     pub fn use_token(&mut self, log: &mut UiLog, w: Wizard, serial: &str) {
-        let module = self.token_module.clone();
+        if !self
+            .current_tokens()
+            .iter()
+            .any(|t| t.token_present && t.serial.as_deref() == Some(serial))
+        {
+            return;
+        }
+        let Some(module) = self.listing_module.clone() else {
+            return;
+        };
         let form = match w {
             Wizard::NewRoot => &mut self.root.key,
             Wizard::Import => &mut self.import.key,
@@ -1177,9 +1248,16 @@ impl CreateState {
             Wizard::Csr => &mut self.csr.key,
             _ => return,
         };
+        form.sync_pin();
         form.mode = KeyMode::Token;
         form.module = module.clone();
         form.token_serial = serial.to_string();
+        let picked = (module.clone(), clean(serial));
+        if form.pin_for.as_ref() != Some(&picked) {
+            form.pin.wipe();
+        }
+        form.pin_for = Some(picked);
+        form.serial_picked = true;
         log.note(
             "ui_token_selected",
             json!({"wizard": w.name(), "pkcs11_module": module, "token_serial": serial}),
@@ -1194,8 +1272,22 @@ impl CreateState {
         actor: &str,
         c: &Catalog,
     ) -> Result<PreparedOp, String> {
+        self.sync_ca_secrets();
+        for key in [
+            &mut self.root.key,
+            &mut self.import.key,
+            &mut self.issue.key,
+            &mut self.csr.key,
+        ] {
+            key.sync_pin();
+        }
         let w = self.wizard.ok_or_else(|| c.ui("err_no_wizard"))?;
         self.check_out(c)?;
+        if w.needs_ca() && self.ca_is_stale() {
+            self.issue.ca_secret.wipe();
+            self.crl.ca_secret.wipe();
+            return Err(c.ui("err_ca_not_current"));
+        }
         // Checked in each arm after the form itself, so the form's own errors come first.
         let no_ca = w.needs_ca() && self.ca.is_none();
         let need_ca = || {
@@ -1489,6 +1581,7 @@ impl CreateState {
                 Err(e) => self.ca_error = Some(e),
             }
         }
+        self.sync_ca_secrets();
         if let Some(v) = r.verify {
             // A late result for another folder is not shown as the open CA's; its outcome names its own folder.
             if r.verified_dir.as_ref().is_some_and(|p| {
@@ -1504,6 +1597,8 @@ impl CreateState {
         }
         if let Some(t) = r.tokens {
             self.tokens = t;
+            self.current_tokens();
+            self.listing_discarded = self.listing_module.is_none();
         }
         if let Some((cert, key)) = r.next_import {
             self.import.cert_file = cert.display().to_string();

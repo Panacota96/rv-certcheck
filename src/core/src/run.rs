@@ -1227,7 +1227,7 @@ mod tests {
         let stats: Value =
             serde_json::from_slice(&std::fs::read(s.report_dir.join("statistics.json")).unwrap())
                 .unwrap();
-        assert_eq!(stats["input_entries_skipped"], expected);
+        assert_eq!(stats["totals"]["input_entries_skipped"], expected);
         std::fs::write(root.join("real.txt"), "evidence").unwrap();
         let case = d.path().join("case");
         let s = run(

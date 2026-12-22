@@ -488,6 +488,7 @@
     "token_serial": "Token serial",
     "pick_token": "pick…",
     "list_tokens_first": "(List tokens on the left)",
+    "tokens_discarded": "The module path changed while the tokens were listed. List tokens again.",
     "key_label": "Key label",
     "key_label_hint": "default: the CA id or profile",
     "key_id": "Key id (CKA_ID, hex)",
@@ -568,6 +569,7 @@
     "err_examiner_rsa": "The examiner profile needs an RSA key (rsa-3072 or rsa-4096): rv-hashinv signs PDF reports with RSA keys only, so an EC or Ed25519 examiner certificate could not sign reports.",
     "err_p12_password": "Type the .p12 password (twice).",
     "err_open_ca_first": "Open a CA folder first (left).",
+    "err_ca_not_current": "The CA folder shown is not the open CA, or it changed or can no longer be read. Press Open again.",
     "err_serial": "Pick the certificate to revoke.",
     "err_reason": "Pick an RFC 5280 reason.",
     "err_csr_out": "Give the CSR file to write.",
@@ -983,9 +985,9 @@
         },
         "warnings": {
           "meaning": "Shows the warnings collected during analysis. Folder scans count skipped links and special entries here. See input_entry_skipped in the audit log for every path.",
-          "input": "Click the heading when warnings are present.",
+          "input": "Click the heading to collapse or expand the list when warnings are present.",
           "required": "button",
-          "default": "",
+          "default": "Expanded",
           "validation": ""
         },
         "result_row": {
@@ -1116,14 +1118,14 @@
           "validation": ""
         },
         "token_module": {
-          "meaning": "Sets the PKCS#11 module path for listing and picking tokens. Changing the path keeps the old list.",
+          "meaning": "Sets the PKCS#11 module path for listing and picking tokens. Changing the path clears the list and leaves filled wizards unchanged.",
           "input": "Type the path of a PKCS#11 library, such as a .dll on Windows. After changing the module path, list tokens again before entering a PIN.",
           "required": "yes",
           "default": "",
           "validation": "Required for List tokens. The path must identify a loadable PKCS#11 module."
         },
         "list_tokens": {
-          "meaning": "Lists slots and token serial numbers without asking for a PIN. Changing the module path leaves this list unchanged.",
+          "meaning": "Lists slots and token serial numbers without asking for a PIN. Starting a new listing clears the previous results, even if the new listing fails.",
           "input": "Click after entering the PKCS#11 module path. Disabled while an operation is running. After changing the module path, list tokens again before entering a PIN.",
           "required": "button",
           "default": "",
@@ -1257,7 +1259,7 @@
         },
         "module": {
           "meaning": "Locates the PKCS#11 library for this wizard's key on a token.",
-          "input": "Enter a path or pick a token to copy its serial and the current module path. List tokens again after changing the path.",
+          "input": "Enter a path or pick a token to copy its serial and the path of the module that listed it. Changing the module clears a picked serial and the PIN.",
           "required": "yes",
           "default": "",
           "validation": "Token mode needs a loadable module and a token serial."
@@ -1270,7 +1272,7 @@
           "validation": "In token mode an empty serial is refused, and the token must be available to the module."
         },
         "pick_token": {
-          "meaning": "Copies the listed serial and the current module path into the wizard. The list may still show tokens from the previous module.",
+          "meaning": "Copies the serial and the path of the module that listed the token into the wizard.",
           "input": "Select a serial number after listing tokens. After changing the module path, list tokens again before entering a PIN.",
           "required": "no",
           "default": "No selection",
@@ -1285,7 +1287,7 @@
         },
         "pin": {
           "meaning": "Unlocks the token for a key operation.",
-          "input": "Enter the token's PIN in the masked field.",
+          "input": "Enter the token's PIN in the masked field. Changing the module or the serial clears it.",
           "required": "yes",
           "default": "",
           "validation": "New token keys require a nonempty PIN."
@@ -1341,7 +1343,7 @@
         },
         "ca_secret": {
           "meaning": "Unlocks the opened CA's signing key for Issue or CRL.",
-          "input": "Enter the CA key's password or token PIN in the masked field.",
+          "input": "Enter the CA key's password or token PIN in the masked field. Changing the CA folder clears it.",
           "required": "yes",
           "default": "",
           "validation": "Issue and CRL reject an empty field. Token policy determines acceptance. An authenticated session may skip PIN validation. Never guess a PIN."
@@ -1467,7 +1469,7 @@
         },
         "import_pin": {
           "meaning": "Leaving this field blank submits an empty PIN. Token policy determines whether it is accepted.",
-          "input": "Enter the token's PIN in the masked field.",
+          "input": "Enter the token's PIN in the masked field. Changing the module or the serial clears it.",
           "required": "no",
           "default": "Empty",
           "validation": "An authenticated session may skip PIN validation. Never guess a PIN."

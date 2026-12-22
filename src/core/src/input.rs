@@ -114,17 +114,17 @@ pub(crate) fn collect_with_skips(
                 if entry.file_type().is_file() {
                     add(entry.into_path());
                 } else if !entry.file_type().is_dir() {
+                    // An entry that cannot be inspected is still recorded; it never stops the scan.
                     let link = entry.file_type().is_symlink();
                     #[cfg(windows)]
-                    let tag = if link {
-                        link_tag(entry.path())
-                            .map_err(|e| format!("{}: {e}", entry.path().display()))?
+                    let kind = if link {
+                        link_tag(entry.path()).map_or("other", |tag| skipped_kind(link, tag))
                     } else {
-                        0
+                        skipped_kind(link, 0)
                     };
                     #[cfg(not(windows))]
-                    let tag = 0;
-                    skipped(&normalize(entry.path()), skipped_kind(link, tag))?;
+                    let kind = skipped_kind(link, 0);
+                    skipped(&normalize(entry.path()), kind)?;
                 }
             }
         } else {

@@ -488,6 +488,7 @@
     "token_serial": "Serial del token",
     "pick_token": "elegir…",
     "list_tokens_first": "(Liste los tokens a la izquierda)",
+    "tokens_discarded": "La ruta del módulo cambió mientras se listaban los tokens. Liste los tokens de nuevo.",
     "key_label": "Etiqueta de la clave",
     "key_label_hint": "por defecto: id de la CA o perfil",
     "key_id": "Id. de clave (CKA_ID, hex)",
@@ -568,6 +569,7 @@
     "err_examiner_rsa": "El perfil de perito requiere una clave RSA (rsa-3072 o rsa-4096): rv-hashinv firma los informes PDF solo con claves RSA, así que un certificado de perito EC o Ed25519 no podría firmar informes.",
     "err_p12_password": "Escriba la contraseña del .p12 (dos veces).",
     "err_open_ca_first": "Abra primero una carpeta de CA (izquierda).",
+    "err_ca_not_current": "La carpeta mostrada no es la de la CA abierta, o cambió o ya no se puede leer. Ábrala de nuevo.",
     "err_serial": "Elija el certificado a revocar.",
     "err_reason": "Elija un motivo RFC 5280.",
     "err_csr_out": "Indique el archivo CSR a escribir.",
@@ -983,9 +985,9 @@
         },
         "warnings": {
           "meaning": "Muestra las advertencias recogidas durante la revisión. Aquí se cuentan los enlaces y las entradas especiales omitidos. Consulta cada ruta en input_entry_skipped en el registro de auditoría.",
-          "input": "Pulsa el encabezado cuando haya advertencias.",
+          "input": "Pulsa el encabezado para plegar o desplegar la lista cuando haya advertencias.",
           "required": "button",
-          "default": "",
+          "default": "Desplegada",
           "validation": ""
         },
         "result_row": {
@@ -1116,14 +1118,14 @@
           "validation": ""
         },
         "token_module": {
-          "meaning": "Define la ruta del módulo PKCS#11 para listar y elegir tokens. Al cambiar la ruta se conserva la lista anterior.",
+          "meaning": "Define la ruta del módulo PKCS#11 para listar y elegir tokens. Al cambiar la ruta se borra la lista y se conservan los datos del asistente.",
           "input": "Escribe la ruta de una biblioteca PKCS#11, como un archivo .dll en Windows. Si cambias la ruta del módulo, vuelve a listar los tokens antes de introducir el PIN.",
           "required": "yes",
           "default": "",
           "validation": "Obligatoria para listar tokens. La ruta debe apuntar a un módulo PKCS#11 que se pueda cargar."
         },
         "list_tokens": {
-          "meaning": "Enumera las ranuras y los números de serie de los tokens sin pedir un PIN. Cambiar la ruta del módulo no actualiza la lista.",
+          "meaning": "Enumera las ranuras y los números de serie de los tokens sin pedir un PIN. Al iniciar otra consulta se borra la lista anterior, aunque la consulta falle.",
           "input": "Pulsa tras indicar la ruta del módulo PKCS#11. Se desactiva durante una operación. Si cambias la ruta del módulo, vuelve a listar los tokens antes de introducir el PIN.",
           "required": "button",
           "default": "",
@@ -1257,7 +1259,7 @@
         },
         "module": {
           "meaning": "Indica dónde está la biblioteca PKCS#11 para la clave en token de este asistente.",
-          "input": "Escribe una ruta o elige un token para copiar su número de serie y la ruta actual del módulo. Vuelve a listar los tokens si cambias la ruta.",
+          "input": "Escribe una ruta o elige un token para copiar su número de serie y la ruta del módulo que lo enumeró. Cambiar el módulo borra el serial elegido y el PIN.",
           "required": "yes",
           "default": "",
           "validation": "El modo token requiere un módulo que pueda cargarse y un número de serie."
@@ -1270,7 +1272,7 @@
           "validation": "En modo token se rechaza un número de serie vacío y el módulo debe poder acceder al token."
         },
         "pick_token": {
-          "meaning": "Copia en el asistente el número de serie elegido y la ruta actual del módulo. La lista puede seguir mostrando tokens del módulo anterior.",
+          "meaning": "Copia en el asistente el número de serie y la ruta del módulo que enumeró el token.",
           "input": "Selecciona un número de serie después de listar los tokens. Si cambias la ruta del módulo, vuelve a listar los tokens antes de introducir el PIN.",
           "required": "no",
           "default": "Sin selección",
@@ -1285,7 +1287,7 @@
         },
         "pin": {
           "meaning": "Desbloquea el token para operar con una clave.",
-          "input": "Escribe el PIN del token en el campo oculto.",
+          "input": "Escribe el PIN del token en el campo oculto. Cambiar el módulo o el serial lo borra.",
           "required": "yes",
           "default": "",
           "validation": "Una clave nueva en token requiere un PIN no vacío."
@@ -1341,7 +1343,7 @@
         },
         "ca_secret": {
           "meaning": "Desbloquea la clave de firma de la CA abierta para emitir certificados o generar una CRL.",
-          "input": "Escribe la contraseña de la clave de la CA o el PIN del token en el campo oculto.",
+          "input": "Escribe la contraseña de la clave de la CA o el PIN del token en el campo oculto. Cambiar la carpeta de la CA lo borra.",
           "required": "yes",
           "default": "",
           "validation": "Emitir y CRL rechazan el campo vacío. La política del token regula el acceso. Una sesión autenticada puede omitir la comprobación del PIN. No intentes adivinarlo."
@@ -1467,7 +1469,7 @@
         },
         "import_pin": {
           "meaning": "Si dejas el campo en blanco, se envía un PIN vacío. La política del token determina si se acepta.",
-          "input": "Escribe el PIN del token en el campo oculto.",
+          "input": "Escribe el PIN del token en el campo oculto. Cambiar el módulo o el serial lo borra.",
           "required": "no",
           "default": "Vacío",
           "validation": "Una sesión ya autenticada puede omitir la comprobación del PIN. No intentes adivinarlo."
