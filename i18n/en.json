@@ -687,17 +687,17 @@
         },
         "case_dir": {
           "meaning": "Links the run to a shared case and fixes the output location. With no explicit paths, the run uses registered evidence.",
-          "input": "Type or browse to an existing case folder. RV Hub can prefill it.",
+          "input": "Type or select a case folder. RV Hub can prefill it.",
           "required": "no",
           "default": "Empty for a standalone launch",
-          "validation": ""
+          "validation": "Check the path. Without case.json, you must supply an ID to create a case there."
         },
         "browse_case_dir": {
           "meaning": "Links the run to a shared case and fixes the output location. With no explicit paths, the run uses registered evidence.",
           "input": "Choose in the Windows dialog.",
           "required": "button",
           "default": "",
-          "validation": ""
+          "validation": "Check the path. Without case.json, you must supply an ID to create a case there."
         },
         "anchor_rakvor": {
           "meaning": "Adds the bundled Rakvor root as a trust anchor.",
@@ -865,7 +865,7 @@
           "input": "Keep one or two algorithms checked. The last selected algorithm cannot be cleared.",
           "required": "yes",
           "default": "",
-          "validation": "Zero or more than two algorithms are invalid. Initially SHA-256."
+          "validation": "Initially SHA-256. If none of your choices match the case registry, the run adds a registry algorithm or replaces your second choice with one."
         },
         "report_lang": {
           "meaning": "Sets the language of the reports separately from the interface.",
@@ -897,13 +897,13 @@
         },
         "case_id": {
           "meaning": "Adds a case identifier to the run.",
-          "input": "Enter a case reference. With a shared case folder, any supplied ID must match its case ID.",
+          "input": "For an existing case, leave the ID blank or enter its exact ID.",
           "required": "no",
-          "default": "Empty. The case folder supplies the ID in case mode",
-          "validation": ""
+          "default": "Empty. An existing case supplies its ID",
+          "validation": "If the folder lacks case.json, you must enter an ID. Starting the run then creates a case there."
         },
         "jurisdiction": {
-          "meaning": "Selects the custody form used in the reports.",
+          "meaning": "Selects the custody form for standalone runs and new cases. Existing cases use their stored jurisdiction.",
           "input": "Choose Colombia or France.",
           "required": "no",
           "default": "Colombia",
@@ -1278,8 +1278,8 @@
           "meaning": "Gives a new token key a label or records an optional label for an imported key.",
           "input": "Enter a descriptive label.",
           "required": "no",
-          "default": "New root uses the CA ID, Issue uses the profile and CSR uses csr-key. Import leaves it unset",
-          "validation": ""
+          "default": "New root starts with the CA ID and appends the suffix below. Issue uses the profile and CSR uses csr-key. Import leaves it unset",
+          "validation": "For a root, the token key label always ends with \" [root, --confirm-root]\", even with a custom label."
         },
         "pin": {
           "meaning": "Unlocks the token for a key operation.",
@@ -1300,14 +1300,14 @@
           "input": "Enter the certificate file path, e.g. issuing.crt.",
           "required": "yes",
           "default": "",
-          "validation": "The certificate must be readable, meet the CA requirements and match the supplied key."
+          "validation": "The certificate must be readable, meet CA requirements and match the public key."
         },
         "key_id": {
-          "meaning": "Identifies the existing private key on the token during CA import.",
+          "meaning": "Import compares the certificate with the token’s public key for this CKA_ID.",
           "input": "Enter its hexadecimal PKCS#11 CKA_ID.",
           "required": "yes",
           "default": "",
-          "validation": "A token import needs a nonempty hexadecimal ID that refers to the matching key."
+          "validation": "Import does not check whether the private key is available or can sign."
         },
         "profile": {
           "meaning": "Selects the profile for issuance. The opened CA must allow it. The client-internal profile is disabled pending a CP/CPS.",
@@ -1342,7 +1342,7 @@
           "input": "Enter the CA key's password or token PIN in the masked field.",
           "required": "yes",
           "default": "",
-          "validation": "Issue and CRL reject an empty secret. The password or PIN must unlock the key."
+          "validation": "Issue and CRL reject an empty field. Token policy determines acceptance. An authenticated session may skip PIN validation. Never guess a PIN."
         },
         "p12_new_password": {
           "meaning": "Protects the PKCS#12 bundle written for the examiner profile.",
@@ -1461,14 +1461,14 @@
           "input": "Enter the existing key password in the masked field.",
           "required": "no",
           "default": "Empty",
-          "validation": ""
+          "validation": "Even if import succeeds, Issue and CRL reject a blank password. For signing, protect the key with a nonempty password before import."
         },
         "import_pin": {
-          "meaning": "The token must accept the supplied PIN to access the existing key during import.",
+          "meaning": "Leaving this field blank submits an empty PIN. Token policy determines whether it is accepted.",
           "input": "Enter the token's PIN in the masked field.",
           "required": "no",
           "default": "Empty",
-          "validation": ""
+          "validation": "An authenticated session may skip PIN validation. Never guess a PIN."
         }
       }
     },

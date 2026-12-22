@@ -687,17 +687,17 @@
         },
         "case_dir": {
           "meaning": "Vincula la revisión a un caso compartido y fija la ubicación de los resultados. Si no añades rutas, se usan las evidencias registradas.",
-          "input": "Escribe o selecciona una carpeta de caso existente. RV Hub puede rellenar el campo.",
+          "input": "Escribe o selecciona la carpeta del caso. RV Hub puede rellenar el campo.",
           "required": "no",
           "default": "Vacío al iniciar fuera de RV Hub",
-          "validation": ""
+          "validation": "Comprueba la ruta. Si falta case.json, debes indicar un ID para crear un caso allí."
         },
         "browse_case_dir": {
           "meaning": "Vincula la revisión a un caso compartido y fija la ubicación de los resultados. Si no añades rutas, se usan las evidencias registradas.",
           "input": "Elige en el diálogo de Windows.",
           "required": "button",
           "default": "",
-          "validation": ""
+          "validation": "Comprueba la ruta. Si falta case.json, debes indicar un ID para crear un caso allí."
         },
         "anchor_rakvor": {
           "meaning": "Añade la raíz de Rakvor incluida con la aplicación como ancla de confianza.",
@@ -865,7 +865,7 @@
           "input": "Mantén marcados uno o dos algoritmos. No se puede desmarcar el último.",
           "required": "yes",
           "default": "",
-          "validation": "Cero o más de dos algoritmos no son válidos. Inicialmente, SHA-256."
+          "validation": "Al inicio se usa SHA-256. Si ningún algoritmo elegido coincide con los del registro del caso, se añade uno del registro o se sustituye la segunda opción."
         },
         "report_lang": {
           "meaning": "Fija el idioma de los informes con independencia del de la interfaz.",
@@ -897,13 +897,13 @@
         },
         "case_id": {
           "meaning": "Añade un identificador de caso a la revisión.",
-          "input": "Escribe una referencia. Si hay una carpeta de caso compartida, el identificador indicado debe coincidir con el suyo.",
+          "input": "Para un caso existente, deja el ID en blanco o escribe el ID exacto.",
           "required": "no",
-          "default": "Vacío. En modo caso se toma el identificador de la carpeta",
-          "validation": ""
+          "default": "Vacío. Un caso existente aporta su ID",
+          "validation": "Si falta case.json en la carpeta, debes indicar un ID. Al iniciar el análisis se crea un caso allí."
         },
         "jurisdiction": {
-          "meaning": "Selecciona el formulario de cadena de custodia de los informes.",
+          "meaning": "Elige el formato de custodia para análisis sin caso y casos nuevos. Los casos existentes usan la jurisdicción guardada.",
           "input": "Elige Colombia o Francia.",
           "required": "no",
           "default": "Colombia",
@@ -1278,8 +1278,8 @@
           "meaning": "Da un nombre a una clave nueva en token o registra un nombre opcional para una clave importada.",
           "input": "Escribe una etiqueta descriptiva.",
           "required": "no",
-          "default": "La raíz nueva usa el ID de la CA, Emitir usa el perfil y CSR usa csr-key. La importación lo deja vacío",
-          "validation": ""
+          "default": "La raíz nueva usa el ID de la CA más el sufijo indicado abajo. Emitir usa el perfil y CSR usa csr-key. La importación lo deja vacío",
+          "validation": "Para una raíz, la etiqueta de la clave del token siempre termina en \" [root, --confirm-root]\", incluso si la personalizas."
         },
         "pin": {
           "meaning": "Desbloquea el token para operar con una clave.",
@@ -1300,14 +1300,14 @@
           "input": "Escribe la ruta del certificado, p. ej., issuing.crt.",
           "required": "yes",
           "default": "",
-          "validation": "El certificado debe poder leerse, cumplir los requisitos de CA y corresponder a la clave indicada."
+          "validation": "El certificado debe poder leerse, cumplir los requisitos de CA y corresponder a la clave pública."
         },
         "key_id": {
-          "meaning": "Identifica la clave privada existente en el token al importar una CA.",
+          "meaning": "La importación compara el certificado con la clave pública del token para este CKA_ID.",
           "input": "Escribe su CKA_ID de PKCS#11 en hexadecimal.",
           "required": "yes",
           "default": "",
-          "validation": "Para importar desde un token, indica un ID hexadecimal no vacío que identifique la clave correspondiente."
+          "validation": "La importación no comprueba si la clave privada está disponible ni si permite firmar."
         },
         "profile": {
           "meaning": "Elige el perfil de emisión. La CA abierta debe permitirlo. El perfil client-internal está desactivado hasta que exista una CP/CPS.",
@@ -1342,7 +1342,7 @@
           "input": "Escribe la contraseña de la clave de la CA o el PIN del token en el campo oculto.",
           "required": "yes",
           "default": "",
-          "validation": "Emitir y CRL rechazan un secreto vacío. La contraseña o el PIN deben desbloquear la clave."
+          "validation": "Emitir y CRL rechazan el campo vacío. La política del token regula el acceso. Una sesión autenticada puede omitir la comprobación del PIN. No intentes adivinarlo."
         },
         "p12_new_password": {
           "meaning": "Protege el paquete PKCS#12 que se genera para el perfil examiner.",
@@ -1461,14 +1461,14 @@
           "input": "Introduce la contraseña de la clave existente en el campo oculto.",
           "required": "no",
           "default": "Vacío",
-          "validation": ""
+          "validation": "Aunque la importación tenga éxito, Emitir y CRL rechazan una contraseña vacía. Para firmar, protege la clave con una contraseña no vacía antes de importar."
         },
         "import_pin": {
-          "meaning": "El token debe aceptar el PIN indicado para acceder a la clave existente durante la importación.",
+          "meaning": "Si dejas el campo en blanco, se envía un PIN vacío. La política del token determina si se acepta.",
           "input": "Escribe el PIN del token en el campo oculto.",
           "required": "no",
           "default": "Vacío",
-          "validation": ""
+          "validation": "Una sesión ya autenticada puede omitir la comprobación del PIN. No intentes adivinarlo."
         }
       }
     },

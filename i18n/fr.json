@@ -687,17 +687,17 @@
         },
         "case_dir": {
           "meaning": "Associe l'analyse à une affaire partagée et fixe l'emplacement des résultats. Sans chemins explicites, l'analyse prend les éléments enregistrés dans l'affaire.",
-          "input": "Saisissez ou sélectionnez un dossier d'affaire existant. RV Hub peut renseigner ce champ.",
+          "input": "Saisissez ou sélectionnez un dossier d’affaire. RV Hub peut renseigner ce champ.",
           "required": "no",
           "default": "Vide lors d'un lancement autonome",
-          "validation": ""
+          "validation": "Vérifiez le chemin. Sans case.json, vous devez fournir une référence pour y créer une affaire."
         },
         "browse_case_dir": {
           "meaning": "Associe l'analyse à une affaire partagée et fixe l'emplacement des résultats. Sans chemins explicites, l'analyse prend les éléments enregistrés dans l'affaire.",
           "input": "Choisissez dans la boîte de dialogue Windows.",
           "required": "button",
           "default": "",
-          "validation": ""
+          "validation": "Vérifiez le chemin. Sans case.json, vous devez fournir une référence pour y créer une affaire."
         },
         "anchor_rakvor": {
           "meaning": "Ajoute la racine Rakvor fournie avec l'application comme ancre de confiance.",
@@ -865,7 +865,7 @@
           "input": "Laissez un ou deux algorithmes cochés. Le dernier algorithme sélectionné ne peut pas être décoché.",
           "required": "yes",
           "default": "",
-          "validation": "Il faut un ou deux algorithmes. SHA-256 est coché au départ."
+          "validation": "SHA-256 au départ. Si aucun choix ne correspond aux algorithmes du registre de l’affaire, l’analyse en ajoute un ou remplace le deuxième choix."
         },
         "report_lang": {
           "meaning": "Définit la langue des rapports indépendamment de celle de l'interface.",
@@ -897,13 +897,13 @@
         },
         "case_id": {
           "meaning": "Ajoute une référence d'affaire à l'analyse.",
-          "input": "Saisissez une référence. Avec un dossier d'affaire partagé, toute valeur saisie doit correspondre à son identifiant.",
+          "input": "Pour une affaire existante, laissez le champ vide ou saisissez la référence exacte.",
           "required": "no",
-          "default": "Vide. En mode affaire, le dossier fournit l'identifiant",
-          "validation": ""
+          "default": "Vide. Une affaire existante fournit sa référence",
+          "validation": "Si le dossier ne contient pas case.json, la référence est obligatoire. L’analyse crée alors une affaire dans ce dossier."
         },
         "jurisdiction": {
-          "meaning": "Sélectionne le formulaire de chaîne de conservation utilisé dans les rapports.",
+          "meaning": "Choisit la fiche de traçabilité pour les analyses hors affaire et les nouvelles affaires. Une affaire existante conserve sa juridiction.",
           "input": "Choisissez la Colombie ou la France.",
           "required": "no",
           "default": "Colombie",
@@ -1278,8 +1278,8 @@
           "meaning": "Donne un libellé à une nouvelle clé sur jeton ou consigne un libellé facultatif pour une clé importée.",
           "input": "Saisissez un libellé descriptif.",
           "required": "no",
-          "default": "La nouvelle racine utilise l'identifiant de l'AC, l'émission utilise le profil et la CSR utilise csr-key. L'import ne le renseigne pas",
-          "validation": ""
+          "default": "La nouvelle racine utilise l’identifiant de l’AC suivi du suffixe ci-dessous. Émettre utilise le profil et CSR utilise csr-key. L’importation laisse le champ vide",
+          "validation": "Pour une racine, le libellé de la clé du jeton se termine toujours par \" [root, --confirm-root]\", même si vous le personnalisez."
         },
         "pin": {
           "meaning": "Déverrouille le jeton pour une opération sur une clé.",
@@ -1300,14 +1300,14 @@
           "input": "Saisissez le chemin du certificat, p. ex. issuing.crt.",
           "required": "yes",
           "default": "",
-          "validation": "Le certificat doit être lisible, satisfaire aux exigences d'une AC et correspondre à la clé fournie."
+          "validation": "Le certificat doit être lisible, satisfaire aux exigences d’une AC et correspondre à la clé publique."
         },
         "key_id": {
-          "meaning": "Identifie la clé privée existante sur le jeton lors de l'import d'une AC.",
+          "meaning": "L’importation compare le certificat à la clé publique du jeton associée à ce CKA_ID.",
           "input": "Saisissez son CKA_ID PKCS#11 en hexadécimal.",
           "required": "yes",
           "default": "",
-          "validation": "Un import depuis un jeton exige un identifiant hexadécimal non vide qui désigne la clé correspondante."
+          "validation": "L’importation ne vérifie ni la disponibilité de la clé privée ni sa capacité à signer."
         },
         "profile": {
           "meaning": "Choisit le profil d'émission. L'AC ouverte doit l'autoriser. Le profil client-internal est désactivé dans l'attente d'une CP/CPS.",
@@ -1342,7 +1342,7 @@
           "input": "Saisissez le mot de passe de la clé d'AC ou le code PIN du jeton dans le champ masqué.",
           "required": "yes",
           "default": "",
-          "validation": "L'émission et la production d'une CRL refusent un secret vide. Le mot de passe ou le code PIN doit déverrouiller la clé."
+          "validation": "Émettre et CRL refusent un champ vide. La politique du jeton régit l’accès. Une session authentifiée peut éviter la vérification du PIN. Ne tentez pas de le deviner."
         },
         "p12_new_password": {
           "meaning": "Protège le conteneur PKCS#12 produit pour le profil examiner.",
@@ -1461,14 +1461,14 @@
           "input": "Saisissez le mot de passe de la clé existante dans le champ masqué.",
           "required": "no",
           "default": "Vide",
-          "validation": ""
+          "validation": "Même après une importation réussie, Émettre et CRL refusent un mot de passe vide. Pour signer, protégez la clé par un mot de passe non vide avant l’importation."
         },
         "import_pin": {
-          "meaning": "Le jeton doit accepter le PIN fourni pour accéder à la clé existante lors de l'import.",
+          "meaning": "Un champ vide envoie un PIN vide. La politique du jeton détermine si ce PIN est accepté.",
           "input": "Saisissez le code PIN du jeton dans le champ masqué.",
           "required": "no",
           "default": "Vide",
-          "validation": ""
+          "validation": "Une session déjà authentifiée peut éviter la vérification du PIN. Ne tentez pas de le deviner."
         }
       }
     },
