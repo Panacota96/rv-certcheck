@@ -280,7 +280,7 @@ item-report digest recorded before it, not the statistics report and `run_finish
 | TSA reachable | `timestamp_obtained`; files `timestamp-NNNNN.tsr` and `.json` in the log folder; statistics report shows the time | Verify with OpenSSL (below) |
 | Offline | `timestamp_pending`; the run completes; warning on the statistics report and the console | Later, online: `rv-certcheck timestamp <log folder>` |
 | `--no-timestamp` / `RV_NO_TIMESTAMP=1` / GUI unticked | No request | Use `rv-certcheck timestamp` later if needed |
-| Broken chain | `rv-certcheck timestamp` refuses (exit 3): no timestamp is added to a broken log | Investigate; do not repair |
+| Broken chain | `rv-certcheck timestamp` refuses (exit 3): no timestamp is added to a log whose chain is broken | Investigate; do not repair |
 
 `verify-log` checks the token's digest, that it covers the logged head and the TSA's CMS signature
 (`TSA signature valid (signer: …)`). The TSA certificate chain is validated only with `--tsa-ca`:
