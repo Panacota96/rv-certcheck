@@ -210,7 +210,17 @@ impl HashInvApp {
         app
     }
 
+    /// Applies the case folder field. A notice about the previous case goes with it.
+    fn change_case(&mut self) {
+        let before = self.state.case_dir.clone();
+        self.state.set_case_dir(&self.case_entry.clone());
+        if self.state.case_dir != before {
+            self.notice = None;
+        }
+    }
+
     fn start(&mut self, ctx: &egui::Context) {
+        self.change_case();
         let cfg: RunConfig = match self.state.to_config() {
             Ok(c) => c,
             Err(e) => {
@@ -560,16 +570,14 @@ impl HashInvApp {
                 "case_dir",
             );
             if r.lost_focus() {
-                let e = self.case_entry.clone();
-                self.state.set_case_dir(&e);
+                self.change_case();
             }
             if let Some(d) = browse(ui, true, |ui| {
                 self.help
                     .field_tip(ui.button(t("browse")), "analyze", "browse_case_dir")
             }) {
                 self.case_entry = d.display().to_string();
-                let e = self.case_entry.clone();
-                self.state.set_case_dir(&e);
+                self.change_case();
             }
         });
     }
@@ -2727,6 +2735,9 @@ impl HashInvApp {
         }
         self.help.set_lang(&self.state.ui_lang);
         self.drain();
+        if self.state.clear_stale_run() {
+            self.notice = None;
+        }
         if self.rx.is_some() || self.op_rx.is_some() {
             // Keep the elapsed timer moving even when no event arrives (large files).
             ui.ctx().request_repaint_after(Duration::from_millis(200));
