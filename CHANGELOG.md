@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries are generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by release-please and reviewed by a human.
 
+## [0.4.0](https://github.com/Panacota96/rv-certcheck/compare/v0.3.4...v0.4.0) (2026-12-23)
+
+
+### Features
+
+* **gui:** add in-app "How to use" help (R-045) ([#41](https://github.com/Panacota96/rv-certcheck/issues/41)) ([e84f9bf](https://github.com/Panacota96/rv-certcheck/commit/e84f9bfa7723ee46cb925a1f95b6351933fa03ef))
+
+
+### Bug Fixes
+
+* **gui:** keep every PIN and CA action with the key it was meant for ([#43](https://github.com/Panacota96/rv-certcheck/issues/43)) ([7191179](https://github.com/Panacota96/rv-certcheck/commit/71911793561daae8c65abf939c923ca8a4880d66))
+* **gui:** never show a run under another case ([#46](https://github.com/Panacota96/rv-certcheck/issues/46)) ([5c0138a](https://github.com/Panacota96/rv-certcheck/commit/5c0138a9fc5e2a6fb534eecff3d822803253c164))
+* **gui:** refuse drops during a run and report failed guide launches ([#45](https://github.com/Panacota96/rv-certcheck/issues/45)) ([42a29db](https://github.com/Panacota96/rv-certcheck/commit/42a29db16e53851dc5e8b295dc5f5ef54f2bc042))
+* report failed log writes, stale checks, dead workers and skipped links ([#44](https://github.com/Panacota96/rv-certcheck/issues/44)) ([c6f2060](https://github.com/Panacota96/rv-certcheck/commit/c6f20605ccc902f860f77bb3bbe0b06fc37c71f8))
+
 ## [0.3.4](https://github.com/Panacota96/rv-certcheck/compare/v0.3.3...v0.3.4) (2026-12-15)
 
 
