@@ -354,6 +354,7 @@
     "cancel": "Cancel",
     "drop_ignored_running": "Drop ignored because a review is in progress.",
     "cancelling": "Cancelling: finishing the current file, then writing partial reports…",
+    "closing": "Closing: the window closes when the audit log is complete…",
     "files": "files",
     "elapsed": "Elapsed",
     "remaining": "Remaining (estimate)",

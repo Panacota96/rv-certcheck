@@ -59,7 +59,7 @@ flowchart TD
 | **3. Hash algorithms** | Tick one or two; when two are ticked the others are disabled, and the last one cannot be unticked. |
 | **4. Reports** | Report language (one or all three), output folder (locked to the case folder when one is set), examiner, case ID. |
 | **5. Trust** | Custody form (Colombia / France), trusted timestamp (TSA address editable), report-signing certificate and its password. |
-| **Start review / Cancel** | During a run the settings are locked and the button becomes *Cancel*. Progress by bytes, files done / total, elapsed time and estimated time remaining. Files dropped on the window during a run are ignored and a notice is shown. |
+| **Start review / Cancel** | During a run the settings are locked and the button becomes *Cancel*. Progress by bytes, files done / total, elapsed time and estimated time remaining. Files dropped on the window during a run are ignored and a notice is shown. Closing the window during a run also cancels it: the window stays until the partial reports and the audit log are complete (a pending timestamp request can take up to 15 seconds, and a file on a storage device that does not answer, longer). If the run itself fails or the case log cannot be completed, the error is shown and you close the window again. |
 | **Results** | One row per item: number, file, kind (certificate, crl, ocsp_response, timestamp_token, pkcs12, private_key, csr, or the inventory type), status badge (ok / attention / problem) and the finding codes, after the cross-item stage. *Open report* opens the statistics page; *Open log folder* the run's logs. |
 | **Chain view** | Click a row. Each chain is drawn from the leaf (top) to its anchor, with the overall verdict (VALID / UNTRUSTED / INVALID), the date and how it was chosen, and the purpose. Each node shows its subject, a badge (ok, error, incomplete, plus *anchor* for the trusted certificate), OpenSSL's code and reason at that depth, its revocation status and any trust-list match. Click a node to see its parsed fields on the right; the item's `certificate.txt` (the OpenSSL text dump) is below them. A timestamp token also shows its TSA's chain. |
 
@@ -130,9 +130,11 @@ the next audited run (an Analyze run or a Create / Trust-lists operation):
 | Anchors, date, purpose, revocation files, online | `ui_anchor_changed`, `ui_at_changed`, `ui_purpose_changed`, `ui_revocation_file_added` / `_removed`, `ui_online_revocation_changed` |
 | Timestamp, signing certificate, custody form | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
 | Press Start (final settings) | `ui_start_clicked` |
+| Close the window during a run | `run_cancelled` if files were still being processed, then `run_finished` |
 | Open a result row | `ui_item_selected` |
 | Open a CA folder, wizard, profile, key mode, token, confirm-root | `ui_ca_folder_opened`, `ui_wizard_opened`, `ui_profile_changed`, `ui_key_mode_changed`, `ui_token_selected`, `ui_confirm_root_changed` |
 | Run a wizard or operation | `ui_wizard_submitted`, `ui_operation_started` (command and parameters, never a secret) |
+| Close the window during a Create or Trust-lists operation | The operation is completed first, up to its `run_finished`; the window then closes, or shows the error. An operation cannot be cancelled: the window stays open while a token or a network folder does not answer |
 | Trust lists | `ui_trust_list_kind_changed`, `ui_trust_list_inspected` |
 
 Errors during a run appear under **Warnings** and in the log as `item_error`. Validation messages shown before a

@@ -62,7 +62,7 @@ flowchart TD
 | **3. Algoritmos de hash** | Marque uno o dos; con dos marcados los demás se desactivan, y el último no se puede desmarcar. |
 | **4. Informes** | Idioma de los informes (uno o los tres), carpeta de salida (bloqueada en la carpeta del caso cuando hay una), perito, ID del caso. |
 | **5. Confianza** | Formato de custodia (Colombia / Francia), sello de tiempo confiable (dirección de la TSA editable), certificado de firma de los informes y su contraseña. |
-| **Iniciar revisión / Cancelar** | Durante una ejecución los ajustes quedan bloqueados y el botón pasa a ser *Cancelar*. Progreso por bytes, archivos hechos / total, tiempo transcurrido y tiempo restante estimado. Los archivos que se suelten en la ventana durante una ejecución se ignoran y se muestra un aviso. |
+| **Iniciar revisión / Cancelar** | Durante una ejecución los ajustes quedan bloqueados y el botón pasa a ser *Cancelar*. Progreso por bytes, archivos hechos / total, tiempo transcurrido y tiempo restante estimado. Los archivos que se suelten en la ventana durante una ejecución se ignoran y se muestra un aviso. Cerrar la ventana durante una ejecución también la cancela: la ventana sigue abierta hasta completar los informes parciales y el registro de auditoría (una solicitud de sello de tiempo pendiente puede tardar hasta 15 segundos, y un archivo en un almacenamiento que no responde, más). Si la propia ejecución falla o no se puede completar el registro del caso, se muestra el error y hay que cerrar la ventana otra vez. |
 | **Resultados** | Una fila por elemento: número, archivo, tipo (certificate, crl, ocsp_response, timestamp_token, pkcs12, private_key, csr, o el tipo del inventario), distintivo de estado (ok / atención / problema) y los códigos de hallazgo, tras la etapa entre elementos. *Abrir informe* abre la página de estadísticas; *Abrir carpeta de logs*, los logs de la ejecución. |
 | **Vista de la cadena** | Haga clic en una fila. Cada cadena se dibuja desde la hoja (arriba) hasta su ancla, con el veredicto global de la cadena (VALID / UNTRUSTED / INVALID), la fecha y cómo se eligió, y el propósito. Cada nodo muestra su sujeto, un distintivo (ok, error, incomplete, más *anchor* para el certificado de confianza), el código y el motivo de OpenSSL a esa profundidad, su estado de revocación y cualquier coincidencia con una lista de confianza. Haga clic en un nodo para ver sus campos analizados a la derecha; el `certificate.txt` del elemento (el volcado de texto de OpenSSL) está debajo. Un token de sello de tiempo muestra también la cadena de su TSA. |
 
@@ -139,9 +139,11 @@ la siguiente ejecución auditada (una ejecución de Analizar o una operación de
 | Anclas, fecha, propósito, archivos de revocación, en línea | `ui_anchor_changed`, `ui_at_changed`, `ui_purpose_changed`, `ui_revocation_file_added` / `_removed`, `ui_online_revocation_changed` |
 | Sello de tiempo, certificado de firma, formato de custodia | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
 | Pulsar Iniciar (ajustes finales) | `ui_start_clicked` |
+| Cerrar la ventana durante una ejecución | `run_cancelled` si aún se procesaban archivos, y después `run_finished` |
 | Abrir una fila de resultado | `ui_item_selected` |
 | Abrir una carpeta de CA, asistente, perfil, modo de clave, token, confirm-root | `ui_ca_folder_opened`, `ui_wizard_opened`, `ui_profile_changed`, `ui_key_mode_changed`, `ui_token_selected`, `ui_confirm_root_changed` |
 | Ejecutar un asistente u operación | `ui_wizard_submitted`, `ui_operation_started` (comando y parámetros, nunca un secreto) |
+| Cerrar la ventana durante una operación de creación o de listas de confianza | Primero se completa la operación, hasta su `run_finished`; después la ventana se cierra o muestra el error. Una operación no se puede cancelar: la ventana sigue abierta mientras un token o una carpeta de red no responda |
 | Listas de confianza | `ui_trust_list_kind_changed`, `ui_trust_list_inspected` |
 
 Los errores durante una ejecución aparecen en **Advertencias** y en el log como `item_error`. Los mensajes de
