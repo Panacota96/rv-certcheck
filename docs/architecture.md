@@ -44,6 +44,26 @@ flowchart TB
     CRE --> P11
 ```
 
+## Developer walkthrough
+
+[Core API](../src/core/src/lib.rs) · [Reading run records](theory.md#how-to-interpret-a-run-record)
+
+**Can a file pass hashing and still fail certificate analysis?**
+
+Hashing operates on bytes. Decoding must also recognize a valid structure before a path or a trust anchor can be evaluated.
+
+Read [B3 Recognising inputs by content](theory.md#b3-recognising-inputs-by-content) and inspect [certscan.rs](../src/core/src/certscan.rs).
+Before running the test, predict which result the caller should surface and which conclusion would
+require more evidence. From the repository root, after [setting up the build](development.md), run
+
+```sh
+cargo test --locked -p rv-certcheck-core --lib unparsable_crypto_items_are_reported_not_skipped
+```
+
+Expect one matching test to pass. A run with zero matching tests leaves this example unchecked.
+
+The second digest agrees with the first and the parser emits `CRYPTO_INPUT_UNPARSABLE`. Treat the certificate status as unresolved.
+
 ## Crates
 
 | Crate | Path | Responsibility |
