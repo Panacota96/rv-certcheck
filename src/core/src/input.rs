@@ -33,6 +33,77 @@ pub fn read_list(list: &Path) -> Result<Vec<PathBuf>, String> {
         .collect())
 }
 
+/// The real path of `p`, followed one part at a time as the system would: links are resolved, and a part that
+/// does not exist yet counts as an ordinary folder (`missing/../link` still leads through the link).
+fn real_path(p: &Path) -> PathBuf {
+    use std::path::Component;
+    // Windows removes `..` from the text of a path; elsewhere it is followed after the links.
+    let p = if cfg!(windows) {
+        normalize(p)
+    } else {
+        std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf())
+    };
+    let mut real = PathBuf::new();
+    for part in p.components() {
+        match part {
+            Component::Prefix(_) => real.push(part),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                real.pop();
+            }
+            Component::RootDir | Component::Normal(_) => {
+                real.push(part);
+                if let Ok(r) = std::fs::canonicalize(&real) {
+                    real = r;
+                }
+            }
+        }
+    }
+    real
+}
+
+/// The folders a run writes to: a case folder gets its own files, the run and the evidence registry; an output
+/// folder gets the logs and the reports. Any of them may already exist as a link to somewhere else.
+pub fn output_folders(case_dir: Option<&Path>, out_dir: &Path) -> Vec<PathBuf> {
+    match case_dir {
+        Some(dir) => vec![
+            dir.to_path_buf(),
+            dir.join("runs"),
+            dir.join("runs").join(crate::TOOL_NAME),
+            dir.join("evidence"),
+        ],
+        None => vec![
+            out_dir.to_path_buf(),
+            out_dir.join("logs"),
+            out_dir.join("reports"),
+        ],
+    }
+}
+
+/// The first of `inputs` that is a folder and holds `out` (or is `out`), whether or not `out` exists yet.
+/// Windows compares names without case, as its file system does. Existing folders are also compared by identity,
+/// so a network share or drive reached by another name is recognised.
+pub fn folder_containing(inputs: &[PathBuf], out: &Path) -> Option<PathBuf> {
+    let key = |p: &Path| {
+        let p = real_path(p);
+        if cfg!(windows) {
+            PathBuf::from(p.to_string_lossy().to_lowercase())
+        } else {
+            p
+        }
+    };
+    let real = real_path(out);
+    let out = key(out);
+    let same_folder = |i: &Path| {
+        real.ancestors()
+            .any(|a| same_file::is_same_file(a, i).unwrap_or(false))
+    };
+    inputs
+        .iter()
+        .find(|i| i.is_dir() && (out.starts_with(key(i)) || same_folder(i)))
+        .cloned()
+}
+
 /// `inputs`: files or folders. `list_file`: a text file with one path per line (# comments allowed).
 /// Folders are read one level deep unless `recursive`. Symbolic links are not followed.
 pub fn collect(
@@ -152,6 +223,75 @@ pub(crate) fn collect_with_skips(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_part_before_a_link_does_not_hide_it() {
+        let d = tempfile::tempdir().unwrap();
+        let ev = d.path().join("evidence");
+        std::fs::create_dir_all(ev.join("sub")).unwrap();
+        std::os::unix::fs::symlink(ev.join("sub"), d.path().join("alias")).unwrap();
+        for out in [
+            "alias/out",
+            "missing/../alias/out",
+            "a/b/../../alias/out",
+            "missing/../alias/../out",
+        ] {
+            assert!(
+                folder_containing(std::slice::from_ref(&ev), &d.path().join(out)).is_some(),
+                "{out}"
+            );
+        }
+        for out in ["out", "missing/../out", "alias/../../out"] {
+            assert!(
+                folder_containing(std::slice::from_ref(&ev), &d.path().join(out)).is_none(),
+                "{out}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_output_folder_inside_an_input_folder_is_found() {
+        let d = tempfile::tempdir().unwrap();
+        let ev = d.path().join("Evidence");
+        std::fs::create_dir(&ev).unwrap();
+        std::fs::write(ev.join("a.txt"), "x").unwrap();
+        let inside = |out: PathBuf| folder_containing(std::slice::from_ref(&ev), &out);
+        assert_eq!(inside(ev.clone()), Some(ev.clone()));
+        assert_eq!(inside(ev.join("not/yet/there")), Some(ev.clone()));
+        assert_eq!(inside(ev.join("x/../out")), Some(ev.clone()));
+        assert_eq!(inside(d.path().join("out")), None);
+        assert_eq!(inside(d.path().join("Evidence-out")), None);
+        assert_eq!(inside(ev.join("../out")), None);
+        // A file given as evidence has no inside: its neighbours are not evidence.
+        assert_eq!(
+            folder_containing(&[ev.join("a.txt")], &ev.join("out")),
+            None
+        );
+        #[cfg(windows)]
+        assert_eq!(inside(d.path().join("EVIDENCE/out")), Some(ev.clone()));
+        // The same disk through its administrative share, where this account may open it.
+        #[cfg(windows)]
+        {
+            let text = ev.display().to_string();
+            let share = PathBuf::from(format!(r"\\localhost\{}$\{}", &text[..1], &text[3..]));
+            if text[1..].starts_with(r":\") && share.is_dir() {
+                assert_eq!(inside(share.join("new/out")), Some(ev.clone()));
+                assert_eq!(
+                    folder_containing(std::slice::from_ref(&share), &ev.join("out")),
+                    Some(share)
+                );
+            }
+        }
+        #[cfg(unix)]
+        {
+            std::fs::create_dir(ev.join("sub")).unwrap();
+            let link = d.path().join("link");
+            std::os::unix::fs::symlink(ev.join("sub"), &link).unwrap();
+            assert_eq!(inside(link.join("out")), Some(ev.clone()));
+            assert_eq!(inside(link.join("../out")), Some(ev.clone()));
+        }
+    }
 
     #[test]
     fn sf_classification() {

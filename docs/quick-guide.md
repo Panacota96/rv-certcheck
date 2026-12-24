@@ -57,7 +57,7 @@ never written anywhere.
 | **Fetch CRLs and OCSP from the certificates' URLs** | Off by default. Fetches revocation data online; every URL, time and response SHA-256 goes to the audit log and `chain.json`. | `ui_online_revocation_changed` |
 | **Browse…** next to **Output folder** | Chooses where `logs/` and `reports/` are written (default `rakvor-out`). | Nothing until the run: the folder used is recorded in `environment.json` |
 | **Examiner** and **Case ID** (text fields) | The examiner's name (default: your Windows user) and a case ID, required for new cases. | Nothing until the run: the examiner is written in every audit entry and report, the case ID on the reports |
-| **Trusted timestamp** (tick box and address) | On by default. Asks the RFC 3161 authority at that address to timestamp the audit log. | `ui_timestamp_changed` |
+| **Trusted timestamp**: **Request it (sends only a hash to the server below)** (tick box) and **TSA address** | On by default. Asks the RFC 3161 authority at that address to timestamp the audit log. | `ui_timestamp_changed` |
 | **Browse…** next to **Signing certificate (.p12/.pfx)** | Chooses your certificate. Each PDF report is then signed with it. Type the **Certificate password** in the field below it. The password is kept in memory only and is never logged. | `ui_signing_certificate_changed` (the path only) |
 | **Start review** | Starts the run with the settings shown. | `ui_start_clicked`, then the whole run (see [Where the outputs go](#where-the-outputs-go)) |
 | **Cancel** | Stops after the current chunk and writes partial reports. | `item_cancelled`, `run_cancelled` |
@@ -131,7 +131,7 @@ Analysis options:
 | `--input-list` (`-L`) | A text file with one path per line. |
 | `--recursive` (`-r`) | Also read subfolders. |
 | `--hash` (`-H`) | One or two of md5, sha1, sha256, sha512, sha3-256, blake3 (default sha256). |
-| `--out` (`-o`) | Output folder (default `rakvor-out`). |
+| `--out` (`-o`) | Output folder (default `rakvor-out`). A folder inside an evidence folder is refused before anything is written. |
 | `--lang` (`-l`) | Report language: en, es, fr or all. |
 | `--actor` (`-a`) | Examiner name in the audit log and the reports. |
 | `--case` (`-c`) | Case identifier printed on the reports. |
@@ -413,14 +413,14 @@ Inspect certificates, chains and related files at a selected time and for a sele
 | **sha512** | Include this digest for evidence files. | Optional (default: Off) | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | - |
 | **sha3-256** | Include this digest for evidence files. | Optional (default: Off) | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | - |
 | **blake3** | Include this digest for evidence files. | Optional (default: Off) | Keep one or two algorithms checked. The last selected algorithm cannot be cleared. | - |
-| **Report language** | Sets the language of the reports separately from the interface. | Optional (default: English) | Choose English, Spanish, French or all three. | - |
-| **Output folder** | Sets the parent folder for standalone logs and reports. The case folder determines the path in case mode. | Required | Enter or browse to a writable folder. Initially rakvor-out. | Without a case folder, a blank path disables Start. With a case folder, this field is locked. |
+| **Report language** | Sets the language of the reports separately from the interface. | Optional (default: The interface language) | Choose English, Spanish, French or all three. | - |
+| **Output folder** | Sets the parent folder for standalone logs and reports. The case folder determines the path in case mode. | Required | Enter or browse to a writable folder. Initially rakvor-out. | Without a case, an empty path disables Start. A folder inside an evidence folder is refused before anything is written. With a case folder, this field is locked. |
 | **Browse…** | Sets the parent folder for standalone logs and reports. The case folder determines the path in case mode. | Button | Choose in the Windows dialog. | - |
 | **Examiner** | Identifies the examiner in reports and the audit log. | Optional (default: The operating system username) | Enter a name or identifier. | - |
 | **Case ID** | Adds a case identifier to the run. | Optional (default: Empty. An existing case supplies its ID) | For an existing case, leave the ID blank or enter its exact ID. | If the folder lacks case.json, you must enter an ID. Starting the run then creates a case there. |
 | **Custody form** | Selects the custody form for standalone runs and new cases. Existing cases use their stored jurisdiction. | Optional (default: Colombia) | Choose Colombia or France. | - |
-| **Trusted timestamp** | Requests an RFC 3161 timestamp for the audit chain head. This setting can make a network request independently of online revocation. | Optional (default: On) | Clear the checkbox to skip the request. | - |
-| **TSA URL** | Sets the timestamp authority endpoint while timestamping is enabled. | Optional (default: http://timestamp.digicert.com) | Enter the TSA URL. A failed request is recorded as pending. | - |
+| **Trusted timestamp** | Contacts the server at the TSA address; only a hash is sent. Requests an RFC 3161 timestamp for the audit chain head. This setting can make a network request independently of online revocation. | Optional (default: On) | Clear the checkbox to skip the request. | - |
+| **TSA address** | Sets the timestamp authority endpoint while timestamping is enabled. | Optional (default: http://timestamp.digicert.com) | Enter the HTTP or HTTPS address of a timestamping authority. While timestamping is ticked, an empty address disables Start. A failed request is recorded as pending. | - |
 | **Signing certificate (.p12/.pfx)** | PDF signing requires a PKCS#12 file with a certificate and an RSA private key. | Optional (default: Empty. No PDF signature requested) | Enter the path to an existing .p12 or .pfx file or browse for it. | An unsupported key or a wrong password stops the run before evidence processing begins. |
 | **Browse…** | PDF signing requires a PKCS#12 file with a certificate and an RSA private key. | Button | Choose a .p12 or .pfx file. | An unsupported key or a wrong password stops the run before evidence processing begins. |
 | **Certificate password** | Unlocks the PKCS#12 file containing the RSA private key for PDF signing. | Optional (default: Empty) | Type the password in the masked field when the signing file requires it. | An unsupported key or a wrong password stops the run before evidence processing begins. |

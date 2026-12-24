@@ -168,7 +168,7 @@ flowchart TB
     I --> K["custody.* — custody record"]
 ```
 
-Without `--case-dir`, `logs\<RUN-ID>\` and `reports\<RUN-ID>\` are created under `--out` (default `.\rakvor-out`).
+Without `--case-dir`, `logs\<RUN-ID>\` and `reports\<RUN-ID>\` are created under `--out` (default `.\rakvor-out`). A folder inside an evidence folder is refused before anything is written.
 
 | Output | For | What to use it for |
 | --- | --- | --- |

@@ -81,6 +81,7 @@
     "jurisdiction": "Jurisdicción",
     "evidence_id": "ID de evidencia",
     "case_registry": "Registro del caso",
+    "case_status_registered_changed": "CONTENIDO NUEVO en una ruta registrada antes como {previous}: registrado con un ID nuevo",
     "case_status_registered": "Registrado en la recepción por esta ejecución",
     "case_status_already_registered": "Ya registrado (misma ruta, mismo contenido)",
     "case_status_verified": "Verificado: idéntico a la evidencia registrada",
@@ -321,6 +322,19 @@
     "intake_date": "Registrado en la recepción (UTC)"
   },
   "ui": {
+    "need_evidence": "Agregue evidencia o elija una carpeta de caso para empezar.",
+    "need_out": "Elija una carpeta de salida para empezar.",
+    "need_tsa": "Escriba la dirección de la TSA o desmarque el sello de tiempo confiable.",
+    "inputs_missing": "No encontrado. Revise la ruta o conecte la unidad, o quítelo de la lista. No se leyó ningún archivo:",
+    "out_inside_evidence": "Los resultados se escribirían dentro de la carpeta de evidencia {folder}. Elija una carpeta de salida o de caso fuera de la evidencia. No se escribió nada.",
+    "new_case_needs_id": "Esta carpeta aún no es un caso. Complete el ID del caso (sección 3) para crearlo.",
+    "result_outdated": "Resultado de la ejecución anterior. La evidencia o los ajustes cambiaron después: inicie la revisión de nuevo.",
+    "more_findings": "No se muestran aquí: {counts}. Consulte el informe.",
+    "tsa_request": "Solicitarlo (envía solo un hash al servidor de abajo)",
+    "ts_ok": "obtenido",
+    "ts_off": "no solicitado",
+    "ts_pending": "PENDIENTE: vea las advertencias",
+    "log_folder": "Carpeta de logs",
     "window_title": "Rakvor",
     "audit_note": "Cada acción queda registrada en un log de auditoría encadenado: al verificarlo se detecta una entrada editada, borrada o reordenada.",
     "evidence": "1. Evidencia",
@@ -586,7 +600,7 @@
     "ca_records": "Registros",
     "remove_mark": "x",
     "validation_date": "2026-06-01",
-    "tsa_url": "URL TSA",
+    "tsa_url": "Dirección de la TSA",
     "certificate_text": "certificate.txt",
     "csr_file": "request.csr",
     "md5": "md5",
@@ -878,7 +892,7 @@
           "meaning": "Fija el idioma de los informes con independencia del de la interfaz.",
           "input": "Elige inglés, español, francés o los tres.",
           "required": "no",
-          "default": "Inglés",
+          "default": "El idioma de la interfaz",
           "validation": ""
         },
         "out_dir": {
@@ -886,7 +900,7 @@
           "input": "Escribe o selecciona una carpeta con permiso de escritura. Valor inicial: rakvor-out.",
           "required": "yes",
           "default": "",
-          "validation": "Sin carpeta de caso, una ruta vacía desactiva el inicio. Con carpeta de caso, el campo queda bloqueado."
+          "validation": "Sin carpeta de caso, una ruta vacía desactiva el inicio. Una carpeta dentro de una carpeta de evidencia se rechaza antes de escribir nada. Con carpeta de caso, el campo queda bloqueado."
         },
         "browse_out_dir": {
           "meaning": "Fija la carpeta principal de los registros e informes de una revisión independiente. En modo caso, la ruta se deriva de la carpeta de caso.",
@@ -917,7 +931,7 @@
           "validation": ""
         },
         "tsa": {
-          "meaning": "Solicita un sello de tiempo RFC 3161 para la cabecera de la cadena de auditoría. Puede usar la red aunque la revocación en línea esté desactivada.",
+          "meaning": "Contacta el servidor de la dirección de la TSA; solo se envía un hash. Solicita un sello de tiempo RFC 3161 para la cabecera de la cadena de auditoría. Puede usar la red aunque la revocación en línea esté desactivada.",
           "input": "Desmarca la casilla para omitir la solicitud.",
           "required": "no",
           "default": "Activada",
@@ -925,7 +939,7 @@
         },
         "tsa_url": {
           "meaning": "Fija la dirección de la autoridad de sellado si está activado el sellado de tiempo.",
-          "input": "Escribe la URL de la autoridad. Si falla la solicitud, queda registrada como pendiente.",
+          "input": "Escribe la dirección HTTP o HTTPS de una autoridad de sellado de tiempo. Con el sellado activado, una dirección vacía desactiva el inicio. Si falla la solicitud, queda registrada como pendiente.",
           "required": "no",
           "default": "http://timestamp.digicert.com",
           "validation": ""

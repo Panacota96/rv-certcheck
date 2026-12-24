@@ -26,6 +26,8 @@ serde_json.workspace = true
 minijinja.workspace = true
 jiff.workspace = true
 walkdir.workspace = true
+# Already used by walkdir: tells whether two paths are the same folder (a share reached by two names).
+same-file.workspace = true
 ureq.workspace = true
 p12-keystore.workspace = true
 cms.workspace = true

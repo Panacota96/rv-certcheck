@@ -119,11 +119,9 @@ fn rasterise(
 
 fn analyze_state(root: &Path, out: &Path) -> GuiState {
     let sample = root.join("examples/sample");
-    let mut s = GuiState {
-        timestamp: false,
-        ..Default::default()
-    };
+    let mut s = GuiState::default();
     s.add_input(sample.join("evidence"));
+    s.timestamp = false;
     s.add_anchor_file(Some(sample.join("anchors/rakvor-lab-root.crt")));
     s.set_at(AtChoice::Date, "2026-06-01T00:00:00Z");
     s.actor = "Sample".into();
@@ -142,10 +140,8 @@ fn analyze_state(root: &Path, out: &Path) -> GuiState {
 }
 
 fn create_state(out: &Path) -> GuiState {
-    let mut s = GuiState {
-        actor: "Ana Ruiz".into(),
-        ..Default::default()
-    };
+    let mut s = GuiState::default();
+    s.actor = "Ana Ruiz".into();
     s.create.out_dir = out.join("runs").display().to_string();
     let go = |s: &mut GuiState| {
         let op = s.create_prepare().expect("valid form");
@@ -244,10 +240,11 @@ fn main() {
     let _ = std::fs::remove_dir_all(&out);
     let mut s = match mode.as_str() {
         "create" => create_state(&out),
-        "trust_lists" => GuiState {
-            tab: Tab::TrustLists,
-            ..Default::default()
-        },
+        "trust_lists" => {
+            let mut s = GuiState::default();
+            s.set_tab(Tab::TrustLists);
+            s
+        }
         _ => analyze_state(&root, &out),
     };
     s.set_ui_lang(&ui_lang);
