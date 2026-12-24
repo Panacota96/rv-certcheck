@@ -739,11 +739,11 @@ impl GuiState {
                 });
                 (
                     n.finding.severity,
-                    format!(
+                    one_line(&format!(
                         "{severity}  {} \u{2014} {title}: {shows}",
                         file_name(&n.path)
-                    ),
-                    n.path.clone(),
+                    )),
+                    one_line(&n.path),
                 )
             })
             .collect()
@@ -1334,6 +1334,29 @@ impl GuiState {
     }
 }
 
+/// Text from the evidence on one short line of the window: line breaks, other control characters and characters that
+/// change the reading direction are shown as \u{FFFD}. The reports keep the full text.
+fn one_line(text: &str) -> String {
+    const SHOWN: usize = 400;
+    let mut out: String = text
+        .chars()
+        .take(SHOWN)
+        .map(|c| match c {
+            c if c.is_control() => '\u{FFFD}',
+            '\u{200E}'
+            | '\u{200F}'
+            | '\u{061C}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}' => '\u{FFFD}',
+            c => c,
+        })
+        .collect();
+    if text.chars().nth(SHOWN).is_some() {
+        out.push('\u{2026}');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::create::{KeyMode, Wizard, execute};
@@ -1358,6 +1381,13 @@ mod tests {
             log_dir: "out/logs/R".into(),
             cancelled: false,
         }
+    }
+
+    #[test]
+    fn evidence_text_stays_on_one_short_line() {
+        assert_eq!(one_line("a\nb\u{202E}c.txt"), "a\u{FFFD}b\u{FFFD}c.txt");
+        assert_eq!(one_line("acta \u{00F1}.pdf"), "acta \u{00F1}.pdf");
+        assert_eq!(one_line(&"x".repeat(5_000_000)).chars().count(), 401);
     }
 
     #[test]
