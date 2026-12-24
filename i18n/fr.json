@@ -327,7 +327,7 @@
     "need_tsa": "Saisissez l'adresse de la TSA ou décochez l'horodatage de confiance.",
     "inputs_missing": "Introuvable. Vérifiez le chemin ou branchez le support, ou retirez-le de la liste. Aucun fichier n'a été lu :",
     "out_inside_evidence": "Les résultats seraient écrits dans le dossier de preuves {folder}. Choisissez un dossier de sortie ou d'affaire hors des preuves. Rien n'a été écrit.",
-    "new_case_needs_id": "Ce dossier n'est pas encore une affaire. Renseignez « Référence du dossier » (section 3) pour la créer.",
+    "new_case_needs_id": "Ce dossier n'est pas encore une affaire. Renseignez « Référence du dossier » (section 4) pour la créer.",
     "result_outdated": "Résultat de l'analyse précédente. Les preuves ou les réglages ont changé depuis : relancez l'analyse.",
     "more_findings": "Non affichées ici : {counts}. Consultez le rapport.",
     "tsa_request": "Le demander (n'envoie qu'une empreinte au serveur)",

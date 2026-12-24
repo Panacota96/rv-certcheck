@@ -414,6 +414,7 @@ impl HashInvApp {
         }
         self.rx = None;
         self.started = None;
+        self.reveal = true;
         // Files can be dropped again: the refusal no longer applies.
         if self.notice.as_ref().is_some_and(|n| {
             ["en", "es", "fr"]
