@@ -807,7 +807,10 @@ impl GuiState {
 
     /// True when a result is shown and the evidence or the settings changed after it.
     pub fn result_is_outdated(&self) -> bool {
-        self.outcome.is_some() && !self.is_running() && self.run_settings != self.settings_key()
+        // The PKCS#12 password is wiped at every start: one that is there now was typed after the run.
+        self.outcome.is_some()
+            && !self.is_running()
+            && (self.run_settings != self.settings_key() || !self.p12_password.is_empty())
     }
 
     /// Why Start is disabled, in the interface language.
@@ -835,7 +838,7 @@ impl GuiState {
                 format!(
                     "{}  {}  \u{2014} {}",
                     e.evidence_id.as_deref().unwrap_or("\u{2014}"),
-                    file_name(&e.path),
+                    one_line(&file_name(&e.path)),
                     match previous {
                         Some(id) => c
                             .label("case_status_registered_changed")
@@ -894,6 +897,11 @@ impl GuiState {
         hash::validate_selection(&self.selected)?;
         let case_id = Some(self.case_id.trim().to_string()).filter(|s| !s.is_empty());
         if self.out_locked() {
+            if self.inputs.is_empty()
+                && rv_certcheck_core::run::case_has_no_evidence(Path::new(self.case_dir.trim()))
+            {
+                return Err(self.tr("case_without_evidence"));
+            }
             if case_id.is_none() && !Path::new(self.case_dir.trim()).join("case.json").exists() {
                 return Err(self.tr("new_case_needs_id"));
             }
@@ -1334,23 +1342,35 @@ impl GuiState {
     }
 }
 
+/// A character of a text that comes from the evidence, as the window shows it: one that would break the line, change
+/// its order or stay invisible becomes a mark.
+fn visible(c: char) -> char {
+    match c {
+        c if c.is_control() => '\u{FFFD}',
+        '\u{061C}'
+        | '\u{200B}'
+        | '\u{200E}'
+        | '\u{200F}'
+        | '\u{2028}'..='\u{202E}'
+        | '\u{2060}'
+        | '\u{2066}'..='\u{2069}'
+        | '\u{FEFF}' => '\u{FFFD}',
+        c => c,
+    }
+}
+
+/// The whole text, each of its lines as `one_line` shows it: certificate fields are never cut.
+pub fn all_lines(text: &str) -> String {
+    text.chars()
+        .map(|c| if c == '\n' { c } else { visible(c) })
+        .collect()
+}
+
 /// Text from the evidence on one short line of the window: line breaks, other control characters and characters that
 /// change the reading direction are shown as \u{FFFD}. The reports keep the full text.
-fn one_line(text: &str) -> String {
+pub fn one_line(text: &str) -> String {
     const SHOWN: usize = 400;
-    let mut out: String = text
-        .chars()
-        .take(SHOWN)
-        .map(|c| match c {
-            c if c.is_control() => '\u{FFFD}',
-            '\u{200E}'
-            | '\u{200F}'
-            | '\u{061C}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}' => '\u{FFFD}',
-            c => c,
-        })
-        .collect();
+    let mut out: String = text.chars().take(SHOWN).map(visible).collect();
     if text.chars().nth(SHOWN).is_some() {
         out.push('\u{2026}');
     }
@@ -1386,6 +1406,8 @@ mod tests {
     #[test]
     fn evidence_text_stays_on_one_short_line() {
         assert_eq!(one_line("a\nb\u{202E}c.txt"), "a\u{FFFD}b\u{FFFD}c.txt");
+        assert_eq!(one_line("a\u{200B}b\u{FEFF}"), "a\u{FFFD}b\u{FFFD}");
+        assert_eq!(all_lines("a\nb\rc\u{202E}"), "a\nb\u{FFFD}c\u{FFFD}");
         assert_eq!(one_line("acta \u{00F1}.pdf"), "acta \u{00F1}.pdf");
         assert_eq!(one_line(&"x".repeat(5_000_000)).chars().count(), 401);
     }
@@ -1547,8 +1569,22 @@ mod tests {
             let mut s = GuiState::default();
             s.set_ui_lang(lang);
             s.set_case_dir(&d.path().join("new-case").display().to_string());
+            assert_eq!(s.to_config().unwrap_err(), s.tr("case_without_evidence"));
+            s.add_input(ev.clone());
             assert_eq!(s.to_config().unwrap_err(), s.tr("new_case_needs_id"));
         }
+    }
+
+    #[test]
+    fn a_password_typed_after_a_run_marks_its_result_as_outdated() {
+        let mut s = GuiState {
+            outcome: Some(Outcome::default()),
+            ..Default::default()
+        };
+        s.run_settings = s.settings_key();
+        assert!(!s.result_is_outdated());
+        s.p12_password.buffer().push('x');
+        assert!(s.result_is_outdated());
     }
 
     #[test]

@@ -261,6 +261,12 @@ fn csv_field(s: &str) -> String {
     }
 }
 
+/// Whether a case run without evidence of its own has nothing to analyse: no case yet, or no registered evidence.
+/// A case that cannot be read is not empty: opening it names the problem.
+pub fn case_has_no_evidence(dir: &Path) -> bool {
+    !dir.join("case.json").exists() || Case::open(dir).is_ok_and(|c| c.items.is_empty())
+}
+
 /// Refuses an output folder that is, or is inside, a folder given as evidence.
 fn refuse_output_inside_input(cfg: &RunConfig) -> Result<(), String> {
     let mut inputs = cfg.inputs.clone();
@@ -300,6 +306,17 @@ pub fn run(
     }
     // Before anything is created: a run must never write into the evidence it reads.
     refuse_output_inside_input(cfg)?;
+    if let Some(dir) = &cfg.case_dir
+        && cfg.inputs.is_empty()
+        && cfg.input_list.is_none()
+        && cfg.evidence_ids.is_empty()
+        && case_has_no_evidence(dir)
+    {
+        return Err(format!(
+            "{} has no registered evidence and no evidence was given: nothing was written; give the evidence to analyse",
+            dir.display()
+        ));
+    }
     let run_id = new_run_id();
     let Some(case_dir) = &cfg.case_dir else {
         let log_dir = cfg.out_dir.join("logs").join(&run_id);
@@ -1170,6 +1187,32 @@ mod tests {
             assert_eq!(std::fs::read_dir(&ev).unwrap().count(), 1);
             assert_eq!(std::fs::read_dir(kept.join("evidence")).unwrap().count(), 1);
         }
+    }
+
+    #[test]
+    fn a_case_run_with_nothing_to_analyse_writes_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("case");
+        let c = case_cfg(&dir, CaseRole::Analysis, vec![]);
+        let refused = || {
+            let e = run(&c, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
+            assert!(e.contains("no registered evidence"), "{e}");
+        };
+        refused();
+        assert!(!dir.exists());
+
+        // A case that exists, with an empty registry: its log does not grow.
+        let writer = Writer {
+            tool: "test".into(),
+            version: "0".into(),
+            run_id: "r".into(),
+            actor: "a".into(),
+        };
+        Case::open_or_create(&dir, Some("C-1"), "co", &writer).unwrap();
+        let before = std::fs::read(dir.join("case-log.jsonl")).unwrap();
+        refused();
+        assert_eq!(std::fs::read(dir.join("case-log.jsonl")).unwrap(), before);
+        assert!(!dir.join("runs").exists());
     }
 
     #[test]

@@ -327,6 +327,7 @@
     "need_tsa": "Enter the TSA address, or untick the trusted timestamp.",
     "inputs_missing": "Not found. Check the path or connect the drive, or remove it from the list. No file was read:",
     "out_inside_evidence": "The results would be written inside the evidence folder {folder}. Choose an output or case folder outside the evidence. Nothing was written.",
+    "case_without_evidence": "This case has no registered evidence yet: add the evidence to analyse.",
     "new_case_needs_id": "This folder is not a case yet. Fill in Case ID (section 4) to create the case.",
     "result_outdated": "Result of the previous run. The evidence or the settings have changed since: press Start review to run again.",
     "more_findings": "Not listed here: {counts}. See the report.",

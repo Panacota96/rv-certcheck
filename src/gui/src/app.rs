@@ -6,7 +6,7 @@ use crate::help::Help;
 use crate::state::chain::{Badge, cert_fields};
 use crate::state::create::{KeyForm, KeyMode, OpResult, PreparedOp, Wizard, profile_choices};
 use crate::state::trust::anchor_spec;
-use crate::state::{AtChoice, GuiState, MaskedField, Phase, RevFile, Tab};
+use crate::state::{AtChoice, GuiState, MaskedField, Phase, RevFile, Tab, all_lines, one_line};
 use eframe::egui;
 use rv_certcheck_core::analyzer::Severity;
 use rv_certcheck_core::certs::{IssueProfile, KeySpec, Purpose, REVOCATION_REASONS, TrustListKind};
@@ -1328,7 +1328,7 @@ impl HashInvApp {
                 .default_open(true)
                 .show(ui, |ui| {
                     for w in &self.state.warnings {
-                        ui.label(w);
+                        ui.label(one_line(w));
                     }
                 })
                 .header_response,
@@ -1384,7 +1384,7 @@ impl HashInvApp {
                             if self
                                 .help
                                 .field_tip(
-                                    ui.selectable_label(selected == Some(i), &r.name),
+                                    ui.selectable_label(selected == Some(i), one_line(&r.name)),
                                     "analyze",
                                     "result_row",
                                 )
@@ -1422,7 +1422,7 @@ impl HashInvApp {
             .state
             .rows
             .get(view.row)
-            .map(|r| r.name.clone())
+            .map(|r| one_line(&r.name))
             .unwrap_or_default();
         section_title(
             ui,
@@ -1500,7 +1500,7 @@ impl HashInvApp {
                                     .field_tip(
                                         ui.selectable_label(
                                             sel,
-                                            egui::RichText::new(&n.subject).strong(),
+                                            egui::RichText::new(one_line(&n.subject)).strong(),
                                         ),
                                         "analyze",
                                         "chain_node",
@@ -1513,8 +1513,11 @@ impl HashInvApp {
                             ui.horizontal(|ui| {
                                 ui.add_space(18.0 * ni as f32 + 18.0);
                                 ui.vertical(|ui| {
-                                    let reason =
-                                        format!("OpenSSL {}: {}", n.openssl_code, n.reason);
+                                    let reason = format!(
+                                        "OpenSSL {}: {}",
+                                        n.openssl_code,
+                                        one_line(&n.reason)
+                                    );
                                     ui.label(
                                         egui::RichText::new(reason)
                                             .size(11.5)
@@ -1525,7 +1528,7 @@ impl HashInvApp {
                                             egui::RichText::new(format!(
                                                 "{}: {}",
                                                 t("revocation"),
-                                                r
+                                                one_line(r)
                                             ))
                                             .size(11.0)
                                             .weak(),
@@ -1533,24 +1536,30 @@ impl HashInvApp {
                                     }
                                     if let Some(a) = &n.anchor {
                                         ui.label(
-                                            egui::RichText::new(format!("{}: {}", t("anchor"), a))
-                                                .size(11.0)
-                                                .color(CYAN),
+                                            egui::RichText::new(format!(
+                                                "{}: {}",
+                                                t("anchor"),
+                                                one_line(a)
+                                            ))
+                                            .size(11.0)
+                                            .color(CYAN),
                                         );
                                     }
                                     if let Some(l) = &n.trust_list {
-                                        ui.label(egui::RichText::new(l).size(11.0).weak());
+                                        ui.label(
+                                            egui::RichText::new(one_line(l)).size(11.0).weak(),
+                                        );
                                     }
                                 });
                             });
                         }
                         for e in tree.errors.iter().chain(&tree.notes) {
-                            ui.label(egui::RichText::new(e).size(11.0).weak());
+                            ui.label(egui::RichText::new(one_line(e)).size(11.0).weak());
                         }
                         ui.separator();
                     }
                     for e in &view.errors {
-                        ui.colored_label(AMBER, e);
+                        ui.colored_label(AMBER, one_line(e));
                     }
                 });
             let ui = &mut cols[1];
@@ -1571,7 +1580,9 @@ impl HashInvApp {
                                     ui.label(egui::RichText::new(t(k)).size(11.5).weak());
                                     ui.add(
                                         egui::Label::new(
-                                            egui::RichText::new(v).size(11.5).monospace(),
+                                            egui::RichText::new(all_lines(&v))
+                                                .size(11.5)
+                                                .monospace(),
                                         )
                                         .wrap_mode(egui::TextWrapMode::Wrap),
                                     );

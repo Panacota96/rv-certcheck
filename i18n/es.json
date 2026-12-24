@@ -327,6 +327,7 @@
     "need_tsa": "Escriba la dirección de la TSA o desmarque el sello de tiempo confiable.",
     "inputs_missing": "No encontrado. Revise la ruta o conecte la unidad, o quítelo de la lista. No se leyó ningún archivo:",
     "out_inside_evidence": "Los resultados se escribirían dentro de la carpeta de evidencia {folder}. Elija una carpeta de salida o de caso fuera de la evidencia. No se escribió nada.",
+    "case_without_evidence": "Este caso aún no tiene evidencia registrada: agregue la evidencia que quiere analizar.",
     "new_case_needs_id": "Esta carpeta aún no es un caso. Complete el ID del caso (sección 4) para crearlo.",
     "result_outdated": "Resultado de la ejecución anterior. La evidencia o los ajustes cambiaron después: inicie la revisión de nuevo.",
     "more_findings": "No se muestran aquí: {counts}. Consulte el informe.",
