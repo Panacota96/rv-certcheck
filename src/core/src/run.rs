@@ -261,6 +261,32 @@ fn csv_field(s: &str) -> String {
     }
 }
 
+/// Whether a case run without evidence of its own has nothing to analyse: no case yet, or no registered evidence.
+/// A case that cannot be read is not empty: opening it names the problem.
+pub fn case_has_no_evidence(dir: &Path) -> bool {
+    !dir.join("case.json").exists() || Case::open(dir).is_ok_and(|c| c.items.is_empty())
+}
+
+/// Refuses an output folder that is, or is inside, a folder given as evidence.
+fn refuse_output_inside_input(cfg: &RunConfig) -> Result<(), String> {
+    let mut inputs = cfg.inputs.clone();
+    if let Some(list) = &cfg.input_list {
+        // An unreadable list adds no folder; the run reports and audits it when it collects the items.
+        inputs.extend(crate::input::read_list(list).unwrap_or_default());
+    }
+    for out in crate::input::output_folders(cfg.case_dir.as_deref(), &cfg.out_dir) {
+        if let Some(folder) = crate::input::folder_containing(&inputs, &out) {
+            return Err(format!(
+                "the output folder {} is inside the evidence folder {}: nothing was written; choose an output or \
+                 case folder outside the evidence",
+                out.display(),
+                folder.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Runs the whole pipeline. Events go to `sink`; set `cancel` to stop after the current chunk
 /// (partial reports are still written and the cancellation is audited).
 pub fn run(
@@ -276,6 +302,19 @@ pub fn run(
         return Err(format!(
             "unknown jurisdiction '{}': use co or fr",
             cfg.jurisdiction
+        ));
+    }
+    // Before anything is created: a run must never write into the evidence it reads.
+    refuse_output_inside_input(cfg)?;
+    if let Some(dir) = &cfg.case_dir
+        && cfg.inputs.is_empty()
+        && cfg.input_list.is_none()
+        && cfg.evidence_ids.is_empty()
+        && case_has_no_evidence(dir)
+    {
+        return Err(format!(
+            "{} has no registered evidence and no evidence was given: nothing was written; give the evidence to analyse",
+            dir.display()
         ));
     }
     let run_id = new_run_id();
@@ -734,6 +773,23 @@ fn pipeline(
         r.details = o.details;
     }
 
+    // Every finding is known now: name the serious ones to the front-end.
+    for r in &results {
+        let findings: Vec<Finding> = r
+            .findings
+            .iter()
+            .filter(|f| matches!(f.severity, Severity::High | Severity::Medium))
+            .cloned()
+            .collect();
+        if !findings.is_empty() {
+            sink(&Event::ItemNotable {
+                index: r.index,
+                path: r.path.display().to_string(),
+                findings,
+            });
+        }
+    }
+
     // hashes.csv: the hash register of every reviewed file.
     let mut csv = format!(
         "index,path,size,{},status,error\n",
@@ -1069,6 +1125,140 @@ fn register_items(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_never_writes_inside_the_evidence_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let ev = d.path().join("ev");
+        std::fs::create_dir(&ev).unwrap();
+        std::fs::write(ev.join("a.txt"), "x").unwrap();
+        let list = d.path().join("list.txt");
+        std::fs::write(&list, ev.display().to_string()).unwrap();
+        let by_list = |mut c: RunConfig| {
+            c.inputs.clear();
+            c.input_list = Some(list.clone());
+            c
+        };
+        let case = case_cfg(&ev.join("case"), CaseRole::Intake, vec![ev.clone()]);
+        let mut plain = case.clone();
+        plain.case_dir = None;
+        plain.out_dir = ev.join("out");
+        // A case inside the evidence whose run folder is a link to somewhere else.
+        #[cfg(unix)]
+        {
+            let elsewhere = d.path().join("elsewhere");
+            std::fs::create_dir_all(&elsewhere).unwrap();
+            let sources = d.path().join("sources");
+            std::fs::create_dir_all(sources.join("case")).unwrap();
+            for folder in ["runs", "evidence"] {
+                std::os::unix::fs::symlink(&elsewhere, sources.join("case").join(folder)).unwrap();
+            }
+            let c = case_cfg(
+                &sources.join("case"),
+                CaseRole::Intake,
+                vec![sources.clone()],
+            );
+            assert!(refuse_output_inside_input(&c).is_err());
+
+            // An output folder outside the evidence whose logs or reports folder is a link into it.
+            for folder in ["logs", "reports"] {
+                let mut c = plain.clone();
+                c.out_dir = d.path().join(format!("out-{folder}"));
+                std::fs::create_dir_all(&c.out_dir).unwrap();
+                std::os::unix::fs::symlink(&ev, c.out_dir.join(folder)).unwrap();
+                assert!(refuse_output_inside_input(&c).is_err(), "{folder}");
+            }
+            // The same for this tool's folder in a case.
+            let linked = d.path().join("linked");
+            std::fs::create_dir_all(linked.join("runs")).unwrap();
+            let own = linked.join("runs").join(crate::TOOL_NAME);
+            std::os::unix::fs::symlink(&ev, own).unwrap();
+            let c = case_cfg(&linked, CaseRole::Intake, vec![ev.clone()]);
+            assert!(refuse_output_inside_input(&c).is_err());
+        }
+        // The case itself is outside the evidence, but its registry would be written among the evidence files.
+        let kept = d.path().join("kept");
+        std::fs::create_dir_all(kept.join("evidence")).unwrap();
+        std::fs::write(kept.join("evidence/b.txt"), "x").unwrap();
+        let registry = case_cfg(&kept, CaseRole::Intake, vec![kept.join("evidence")]);
+        for cfg in [case, plain.clone(), by_list(plain), registry] {
+            let e = run(&cfg, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
+            assert!(e.contains("inside the evidence folder"), "{e}");
+            assert_eq!(std::fs::read_dir(&ev).unwrap().count(), 1);
+            assert_eq!(std::fs::read_dir(kept.join("evidence")).unwrap().count(), 1);
+        }
+    }
+
+    #[test]
+    fn a_case_run_with_nothing_to_analyse_writes_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("case");
+        let c = case_cfg(&dir, CaseRole::Analysis, vec![]);
+        let refused = || {
+            let e = run(&c, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
+            assert!(e.contains("no registered evidence"), "{e}");
+        };
+        refused();
+        assert!(!dir.exists());
+
+        // A case that exists, with an empty registry: its log does not grow.
+        let writer = Writer {
+            tool: "test".into(),
+            version: "0".into(),
+            run_id: "r".into(),
+            actor: "a".into(),
+        };
+        Case::open_or_create(&dir, Some("C-1"), "co", &writer).unwrap();
+        let before = std::fs::read(dir.join("case-log.jsonl")).unwrap();
+        refused();
+        assert_eq!(std::fs::read(dir.join("case-log.jsonl")).unwrap(), before);
+        assert!(!dir.join("runs").exists());
+    }
+
+    #[test]
+    fn findings_known_only_after_all_items_are_named_too() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("a.txt");
+        std::fs::write(&file, "one").unwrap();
+        let c = case_cfg(&d.path().join("case"), CaseRole::Intake, vec![file.clone()]);
+        run(&c, &mut |_| {}, &AtomicBool::new(false)).unwrap();
+        std::fs::write(&file, "two").unwrap();
+        let mut named = vec![];
+        run(
+            &c,
+            &mut |e| {
+                if let Event::ItemNotable { path, findings, .. } = e {
+                    named.extend(findings.iter().map(|f| (path.clone(), f.code.clone())));
+                }
+            },
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(
+            named,
+            [(
+                file.display().to_string(),
+                "REGISTRY_PATH_CONTENT_CHANGED".to_string()
+            )]
+        );
+    }
+
+    #[test]
+    fn an_unreadable_input_list_still_leaves_an_audit_record() {
+        let d = tempfile::tempdir().unwrap();
+        let mut c = cfg(d.path().join("x"), d.path().join("out"));
+        c.inputs.clear();
+        c.input_list = Some(d.path().join("missing.txt"));
+        run(&c, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
+        let run_dir = std::fs::read_dir(d.path().join("out/logs"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let log = std::fs::read_to_string(run_dir.join("audit.jsonl")).unwrap();
+        assert!(log.contains("run_failed"), "{log}");
+    }
 
     fn cfg(input: PathBuf, out: PathBuf) -> RunConfig {
         RunConfig {

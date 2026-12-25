@@ -81,6 +81,7 @@
     "jurisdiction": "Jurisdiction",
     "evidence_id": "Evidence ID",
     "case_registry": "Case registry",
+    "case_status_registered_changed": "NEW CONTENT at a path registered earlier as {previous}: registered with a new ID",
     "case_status_registered": "Registered at intake by this run",
     "case_status_already_registered": "Already registered (same path, same content)",
     "case_status_verified": "Verified: identical to the registered evidence",
@@ -321,6 +322,20 @@
     "intake_date": "Registered at intake (UTC)"
   },
   "ui": {
+    "need_evidence": "Add evidence or choose a case folder to start.",
+    "need_out": "Choose an output folder to start.",
+    "need_tsa": "Enter the TSA address, or untick the trusted timestamp.",
+    "inputs_missing": "Not found. Check the path or connect the drive, or remove it from the list. No file was read:",
+    "out_inside_evidence": "The results would be written inside the evidence folder {folder}. Choose an output or case folder outside the evidence. Nothing was written.",
+    "case_without_evidence": "This case has no registered evidence yet: add the evidence to analyse.",
+    "new_case_needs_id": "This folder is not a case yet. Fill in Case ID (section 4) to create the case.",
+    "result_outdated": "Result of the previous run. The evidence or the settings have changed since: press Start review to run again.",
+    "more_findings": "Not listed here: {counts}. See the report.",
+    "tsa_request": "Request it (sends only a hash to the server below)",
+    "ts_ok": "obtained",
+    "ts_off": "not requested",
+    "ts_pending": "PENDING: see the warnings",
+    "log_folder": "Log folder",
     "window_title": "Rakvor",
     "audit_note": "Every action is recorded in a chained audit log: verifying it detects an edited, deleted or reordered entry.",
     "evidence": "1. Evidence",
@@ -586,7 +601,7 @@
     "ca_records": "Records",
     "remove_mark": "x",
     "validation_date": "2026-06-01",
-    "tsa_url": "TSA URL",
+    "tsa_url": "TSA address",
     "certificate_text": "certificate.txt",
     "csr_file": "request.csr",
     "md5": "md5",
@@ -878,7 +893,7 @@
           "meaning": "Sets the language of the reports separately from the interface.",
           "input": "Choose English, Spanish, French or all three.",
           "required": "no",
-          "default": "English",
+          "default": "The interface language",
           "validation": ""
         },
         "out_dir": {
@@ -886,7 +901,7 @@
           "input": "Enter or browse to a writable folder. Initially rakvor-out.",
           "required": "yes",
           "default": "",
-          "validation": "Without a case folder, a blank path disables Start. With a case folder, this field is locked."
+          "validation": "Without a case, an empty path disables Start. A folder inside an evidence folder is refused before anything is written. With a case folder, this field is locked."
         },
         "browse_out_dir": {
           "meaning": "Sets the parent folder for standalone logs and reports. The case folder determines the path in case mode.",
@@ -917,7 +932,7 @@
           "validation": ""
         },
         "tsa": {
-          "meaning": "Requests an RFC 3161 timestamp for the audit chain head. This setting can make a network request independently of online revocation.",
+          "meaning": "Contacts the server at the TSA address; only a hash is sent. Requests an RFC 3161 timestamp for the audit chain head. This setting can make a network request independently of online revocation.",
           "input": "Clear the checkbox to skip the request.",
           "required": "no",
           "default": "On",
@@ -925,7 +940,7 @@
         },
         "tsa_url": {
           "meaning": "Sets the timestamp authority endpoint while timestamping is enabled.",
-          "input": "Enter the TSA URL. A failed request is recorded as pending.",
+          "input": "Enter the HTTP or HTTPS address of a timestamping authority. While timestamping is ticked, an empty address disables Start. A failed request is recorded as pending.",
           "required": "no",
           "default": "http://timestamp.digicert.com",
           "validation": ""

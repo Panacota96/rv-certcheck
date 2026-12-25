@@ -16,6 +16,7 @@ pub mod chain;
 pub mod create;
 pub mod trust;
 
+use rv_certcheck_core::analyzer::{Finding, Severity};
 use rv_certcheck_core::certs::{AnchorSpec, AtTime, Purpose, Secret, ValidationOptions};
 use rv_certcheck_core::{
     CASE_ROLE, CertOptions, Event, HashAlgo, RunConfig, TOOL_NAME, TOOL_VERSION, case, hash, i18n,
@@ -56,6 +57,16 @@ pub struct Outcome {
     pub report_dir: PathBuf,
     pub log_dir: PathBuf,
 }
+
+/// A high- or medium-severity finding of the run on screen, with the file it is about.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Notable {
+    pub path: String,
+    pub finding: Finding,
+}
+
+/// Findings listed on screen; the reports hold them all.
+pub const NOTABLE_SHOWN: usize = 100;
 
 /// One item's link to the case registry, shown in the result panel.
 #[derive(Clone, Debug, PartialEq)]
@@ -302,6 +313,26 @@ pub struct GuiState {
     pub item: Option<chain::ItemView>,
     pub create: create::CreateState,
     pub trust: trust::TrustState,
+    /// Up to `NOTABLE_SHOWN` high- and medium-severity findings of the last run, the high ones first.
+    pub notable: Vec<Notable>,
+    /// Trusted timestamp of the last run: off | ok | pending.
+    pub run_timestamp: String,
+    /// The settings the run on screen was started with (`settings_key`).
+    run_settings: String,
+    /// The timestamp choice last written to the audit actions (the address field edits `tsa_url` directly).
+    noted_timestamp: (bool, String),
+    /// Until the examiner picks a report language, it follows the interface language.
+    lang_chosen: bool,
+    /// Report language of the run on screen: `lang` can change while it runs.
+    run_lang: String,
+    /// Item index → earlier evidence id, for registered paths with new content (never shortened).
+    changed_content: std::collections::BTreeMap<u64, String>,
+}
+
+fn file_name(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_name()
+        .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 impl Default for GuiState {
@@ -343,6 +374,13 @@ impl Default for GuiState {
                 ..Default::default()
             },
             trust: trust::TrustState::default(),
+            notable: vec![],
+            run_timestamp: "off".into(),
+            run_settings: String::new(),
+            noted_timestamp: (true, rv_certcheck_core::trust::DEFAULT_TSA.into()),
+            lang_chosen: false,
+            run_lang: "en".into(),
+            changed_content: Default::default(),
         }
     }
 }
@@ -436,6 +474,7 @@ impl GuiState {
     }
 
     pub fn set_lang(&mut self, l: &str) {
+        self.lang_chosen = true;
         if self.lang != l {
             self.lang = l.to_string();
             self.note("ui_language_changed", json!({"lang": l}));
@@ -581,6 +620,13 @@ impl GuiState {
         if self.ui_lang != l && ["en", "es", "fr"].contains(&l) {
             self.ui_lang = l.to_string();
             self.note("ui_interface_language_changed", json!({"ui_lang": l}));
+            if !self.lang_chosen && self.lang != l {
+                self.lang = l.to_string();
+                self.note(
+                    "ui_language_changed",
+                    json!({"lang": l, "follows_interface": true}),
+                );
+            }
         }
     }
 
@@ -593,9 +639,10 @@ impl GuiState {
 
     pub fn set_timestamp(&mut self, on: bool, url: &str) {
         let url = url.trim().to_string();
-        if self.timestamp != on || self.tsa_url != url {
-            self.timestamp = on;
-            self.tsa_url = url.clone();
+        self.timestamp = on;
+        self.tsa_url = url.clone();
+        if self.noted_timestamp != (on, url.clone()) {
+            self.noted_timestamp = (on, url.clone());
             self.note(
                 "ui_timestamp_changed",
                 json!({"enabled": on, "tsa_url": url}),
@@ -659,30 +706,170 @@ impl GuiState {
         }
     }
 
+    /// "High 0 · Medium 1 · Low 0 · Informational 2"
+    pub fn severity_text(&self, o: &Outcome) -> String {
+        let c = i18n::catalog(&self.ui_lang);
+        [
+            ("high", o.high),
+            ("medium", o.medium),
+            ("low", o.low),
+            ("info", o.info),
+        ]
+        .map(|(k, n)| format!("{} {}", c.severity(k), n))
+        .join(" \u{00B7} ")
+    }
+
+    /// A refused start: the result on screen, if any, is not the answer to it.
+    pub fn start_refused(&mut self) {
+        self.run_settings.clear();
+    }
+
+    /// (severity, "Medium  acta.txt \u{2014} title: what it shows") for each finding listed on screen.
+    /// followed by the full path, which tells files of the same name apart.
+    pub fn notable_lines(&self) -> Vec<(Severity, String, String)> {
+        let c = i18n::catalog(&self.ui_lang);
+        self.notable
+            .iter()
+            .map(|n| {
+                let (title, shows, _) = c.finding(&n.finding.code, &n.finding.params);
+                let severity = c.severity(if n.finding.severity == Severity::High {
+                    "high"
+                } else {
+                    "medium"
+                });
+                (
+                    n.finding.severity,
+                    one_line(&format!(
+                        "{severity}  {} \u{2014} {title}: {shows}",
+                        file_name(&n.path)
+                    )),
+                    one_line(&n.path),
+                )
+            })
+            .collect()
+    }
+
+    /// (high, medium) findings that are only in the reports.
+    pub fn notable_hidden(&self) -> (u64, u64) {
+        let shown = |s: Severity| {
+            self.notable
+                .iter()
+                .filter(|n| n.finding.severity == s)
+                .count() as u64
+        };
+        self.outcome.as_ref().map_or((0, 0), |o| {
+            (
+                o.high.saturating_sub(shown(Severity::High)),
+                o.medium.saturating_sub(shown(Severity::Medium)),
+            )
+        })
+    }
+
+    /// "Not listed here: High 2 \u{00B7} Medium 5. ..." or None when every one is on screen.
+    pub fn hidden_text(&self) -> Option<String> {
+        let (high, medium) = self.notable_hidden();
+        if high + medium == 0 {
+            return None;
+        }
+        let c = i18n::catalog(&self.ui_lang);
+        let counts = [("high", high), ("medium", medium)]
+            .map(|(k, n)| format!("{} {}", c.severity(k), n))
+            .join(" \u{00B7} ");
+        Some(self.tr("more_findings").replace("{counts}", &counts))
+    }
+
+    /// Everything that decides what a run examines and writes. A finished run is marked as the previous one
+    /// when it no longer matches the window (it stays on screen: owner decision 2026-12-23).
+    fn settings_key(&self) -> String {
+        // Following the language of the window is not a change of the settings.
+        let lang = if self.lang_chosen {
+            &self.lang
+        } else {
+            &self.run_lang
+        };
+        format!(
+            "{:?}",
+            (
+                &self.inputs,
+                self.recursive,
+                &self.selected,
+                lang,
+                &self.out_dir,
+                &self.actor,
+                &self.jurisdiction,
+                self.timestamp,
+                &self.tsa_url,
+                &self.sign_cert,
+                &self.analysis,
+            )
+        )
+    }
+
+    /// True when a result is shown and the evidence or the settings changed after it.
+    pub fn result_is_outdated(&self) -> bool {
+        // The PKCS#12 password is wiped at every start: one that is there now was typed after the run.
+        self.outcome.is_some()
+            && !self.is_running()
+            && (self.run_settings != self.settings_key() || !self.p12_password.is_empty())
+    }
+
+    /// Why Start is disabled, in the interface language.
+    pub fn start_hint(&self) -> Option<String> {
+        if self.is_running() {
+            None
+        } else if self.inputs.is_empty() && !self.out_locked() {
+            Some(self.tr("need_evidence"))
+        } else if !self.out_locked() && self.out_dir.trim().is_empty() {
+            Some(self.tr("need_out"))
+        } else if self.timestamp && self.tsa_url.trim().is_empty() {
+            Some(self.tr("need_tsa"))
+        } else {
+            None
+        }
+    }
+
     /// Result-panel lines: "E0001  acta.txt  — Verified: identical to the registered evidence".
     pub fn evidence_lines(&self) -> Vec<String> {
         let c = i18n::catalog(&self.ui_lang);
         self.evidence
             .iter()
             .map(|e| {
-                let name = Path::new(&e.path)
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| e.path.clone());
+                let previous = self.changed_content.get(&e.index);
                 format!(
                     "{}  {}  \u{2014} {}",
                     e.evidence_id.as_deref().unwrap_or("\u{2014}"),
-                    name,
-                    c.label(&format!("case_status_{}", e.status))
+                    one_line(&file_name(&e.path)),
+                    match previous {
+                        Some(id) => c
+                            .label("case_status_registered_changed")
+                            .replace("{previous}", id),
+                        None => c.label(&format!("case_status_{}", e.status)),
+                    }
                 )
             })
             .collect()
     }
 
     pub fn can_start(&self) -> bool {
-        !self.is_running()
-            && (!self.inputs.is_empty() || self.out_locked())
-            && (self.out_locked() || !self.out_dir.trim().is_empty())
+        !self.is_running() && self.start_hint().is_none()
+    }
+
+    /// The added files and folders that are no longer there, as a message; checked when Start is pressed.
+    pub fn missing_inputs(&self) -> Result<(), String> {
+        let missing: Vec<String> = self
+            .inputs
+            .iter()
+            .filter(|p| std::fs::symlink_metadata(p).is_err())
+            .map(|p| p.display().to_string())
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "{}\n{}",
+            self.tr("inputs_missing"),
+            missing.join("\n")
+        ))
     }
 
     /// Builds the run configuration; the recorded UI actions become audit preamble entries. Only once every check
@@ -690,11 +877,34 @@ impl GuiState {
     /// are dropped, zeroized, with it when the run ends).
     pub fn to_config(&mut self) -> Result<RunConfig, String> {
         if self.inputs.is_empty() && !self.out_locked() {
-            return Err("Add at least one file or folder.".into());
+            return Err(self.tr("need_evidence"));
+        }
+        let case = self
+            .out_locked()
+            .then(|| PathBuf::from(self.case_dir.trim()));
+        let outputs = rv_certcheck_core::input::output_folders(
+            case.as_deref(),
+            std::path::Path::new(self.out_dir.trim()),
+        );
+        if let Some(folder) = outputs
+            .iter()
+            .find_map(|out| rv_certcheck_core::input::folder_containing(&self.inputs, out))
+        {
+            return Err(self
+                .tr("out_inside_evidence")
+                .replace("{folder}", &folder.display().to_string()));
         }
         hash::validate_selection(&self.selected)?;
         let case_id = Some(self.case_id.trim().to_string()).filter(|s| !s.is_empty());
         if self.out_locked() {
+            if self.inputs.is_empty()
+                && rv_certcheck_core::run::case_has_no_evidence(Path::new(self.case_dir.trim()))
+            {
+                return Err(self.tr("case_without_evidence"));
+            }
+            if case_id.is_none() && !Path::new(self.case_dir.trim()).join("case.json").exists() {
+                return Err(self.tr("new_case_needs_id"));
+            }
             case::preflight(Path::new(self.case_dir.trim()), case_id.as_deref(), &[])
                 .map_err(|e| e.message)?;
         }
@@ -790,7 +1000,7 @@ impl GuiState {
             tool_version: TOOL_VERSION.into(),
             jurisdiction: self.jurisdiction.clone(),
             tsa_url: if self.timestamp {
-                Some(self.tsa_url.clone())
+                Some(self.tsa_url.trim().to_string())
             } else {
                 None
             },
@@ -835,11 +1045,16 @@ impl GuiState {
         self.evidence.clear();
         self.rows.clear();
         self.item = None;
+        self.notable.clear();
+        self.changed_content.clear();
+        self.run_timestamp = "off".into();
     }
 
     pub fn start(&mut self) {
         self.clear_run();
         self.run_case_id = self.case_id.trim().to_string();
+        self.run_lang.clone_from(&self.lang);
+        self.run_settings = self.settings_key();
         self.phase = Phase::Running;
         // Recorded actions now belong to this run's audit log.
         self.ui.actions.clear();
@@ -859,6 +1074,41 @@ impl GuiState {
                 self.progress.bytes_total = *total_bytes;
             }
             Event::ItemStarted { path, .. } => self.current_item = path.clone(),
+            Event::ItemNotable {
+                index,
+                path,
+                findings,
+            } => {
+                for f in findings {
+                    if f.code == "REGISTRY_PATH_CONTENT_CHANGED"
+                        && let Some(id) = f.params.get("previous_id")
+                    {
+                        self.changed_content.insert(*index, id.clone());
+                    }
+                    // High findings first: a long list must never push one out for a medium one.
+                    let at = if f.severity == Severity::High {
+                        self.notable
+                            .partition_point(|n| n.finding.severity == Severity::High)
+                    } else {
+                        self.notable.len()
+                    };
+                    self.notable.insert(
+                        at,
+                        Notable {
+                            path: path.clone(),
+                            finding: f.clone(),
+                        },
+                    );
+                    self.notable.truncate(NOTABLE_SHOWN);
+                }
+            }
+            Event::Timestamp { status, reason, .. } => {
+                self.run_timestamp = status.clone();
+                if status != "ok" {
+                    self.warnings
+                        .push(format!("timestamp: {}", reason.as_deref().unwrap_or("-")));
+                }
+            }
             Event::EvidenceLinked {
                 index,
                 path,
@@ -896,9 +1146,6 @@ impl GuiState {
                 self.warnings
                     .push(format!("{}: {}", path.as_deref().unwrap_or("-"), message))
             }
-            Event::Timestamp { status, reason, .. } if status != "ok" => self
-                .warnings
-                .push(format!("timestamp: {}", reason.as_deref().unwrap_or("-"))),
             Event::RunFinished {
                 items,
                 errors,
@@ -914,10 +1161,10 @@ impl GuiState {
             } => {
                 self.progress.elapsed_ms = *elapsed_ms;
                 self.progress.eta_ms = None;
-                let lang = if self.lang == "all" {
+                let lang = if self.run_lang == "all" {
                     "en".to_string()
                 } else {
-                    self.lang.clone()
+                    self.run_lang.clone()
                 };
                 self.outcome = Some(Outcome {
                     items: *items,
@@ -1095,6 +1342,41 @@ impl GuiState {
     }
 }
 
+/// A character of a text that comes from the evidence, as the window shows it: one that would break the line, change
+/// its order or stay invisible becomes a mark.
+fn visible(c: char) -> char {
+    match c {
+        c if c.is_control() => '\u{FFFD}',
+        '\u{061C}'
+        | '\u{200B}'
+        | '\u{200E}'
+        | '\u{200F}'
+        | '\u{2028}'..='\u{202E}'
+        | '\u{2060}'
+        | '\u{2066}'..='\u{2069}'
+        | '\u{FEFF}' => '\u{FFFD}',
+        c => c,
+    }
+}
+
+/// The whole text, each of its lines as `one_line` shows it: certificate fields are never cut.
+pub fn all_lines(text: &str) -> String {
+    text.chars()
+        .map(|c| if c == '\n' { c } else { visible(c) })
+        .collect()
+}
+
+/// Text from the evidence on one short line of the window: line breaks, other control characters and characters that
+/// change the reading direction are shown as \u{FFFD}. The reports keep the full text.
+pub fn one_line(text: &str) -> String {
+    const SHOWN: usize = 400;
+    let mut out: String = text.chars().take(SHOWN).map(visible).collect();
+    if text.chars().nth(SHOWN).is_some() {
+        out.push('\u{2026}');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::create::{KeyMode, Wizard, execute};
@@ -1103,6 +1385,233 @@ mod tests {
 
     fn root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    fn finished(high: u64, medium: u64) -> Event {
+        Event::RunFinished {
+            items: 1,
+            bytes: 1,
+            errors: 0,
+            elapsed_ms: 1,
+            high,
+            medium,
+            low: 0,
+            info: 2,
+            report_dir: "out/reports/R".into(),
+            log_dir: "out/logs/R".into(),
+            cancelled: false,
+        }
+    }
+
+    #[test]
+    fn evidence_text_stays_on_one_short_line() {
+        assert_eq!(one_line("a\nb\u{202E}c.txt"), "a\u{FFFD}b\u{FFFD}c.txt");
+        assert_eq!(one_line("a\u{200B}b\u{FEFF}"), "a\u{FFFD}b\u{FFFD}");
+        assert_eq!(all_lines("a\nb\rc\u{202E}"), "a\nb\u{FFFD}c\u{FFFD}");
+        assert_eq!(one_line("acta \u{00F1}.pdf"), "acta \u{00F1}.pdf");
+        assert_eq!(one_line(&"x".repeat(5_000_000)).chars().count(), 401);
+    }
+
+    #[test]
+    fn a_changed_registered_file_is_named_on_screen_in_every_language() {
+        for lang in ["en", "es", "fr"] {
+            let mut s = GuiState::default();
+            s.set_ui_lang(lang);
+            s.start();
+            s.apply(&Event::ItemNotable {
+                index: 1,
+                path: "ev/acta.txt".into(),
+                findings: vec![
+                    Finding::new("REGISTRY_PATH_CONTENT_CHANGED", Severity::Medium)
+                        .with("previous_id", "E0001"),
+                ],
+            });
+            for (index, path, id) in [(1, "ev/acta.txt", "E0003"), (2, "ev/otro.txt", "E0002")] {
+                s.apply(&Event::EvidenceLinked {
+                    index,
+                    path: path.into(),
+                    evidence_id: Some(id.into()),
+                    status: "registered".into(),
+                });
+            }
+            s.apply(&finished(0, 1));
+            let c = i18n::catalog(lang);
+            let lines = s.evidence_lines();
+            assert!(lines[0].contains("E0003") && lines[0].contains("E0001"));
+            assert!(!lines[0].contains(&c.label("case_status_registered")));
+            assert!(lines[1].ends_with(&c.label("case_status_registered")));
+            let notable = s.notable_lines();
+            assert_eq!(notable.len(), 1);
+            assert_eq!(notable[0].0, Severity::Medium);
+            assert!(notable[0].1.starts_with(&c.severity("medium")));
+            assert!(notable[0].1.contains("acta.txt") && notable[0].1.contains("E0001"));
+            let o = s.outcome.clone().unwrap();
+            assert!(
+                s.severity_text(&o)
+                    .starts_with(&format!("{} 0", c.severity("high")))
+            );
+            assert_eq!(s.hidden_text(), None);
+        }
+    }
+
+    #[test]
+    fn findings_past_the_screen_limit_are_counted() {
+        let mut s = GuiState::default();
+        s.start();
+        let many = NOTABLE_SHOWN as u64 + 5;
+        let mut item = |index, code: &str, severity| {
+            s.apply(&Event::ItemNotable {
+                index,
+                path: format!("{index}.txt"),
+                findings: vec![Finding::new(code, severity).with("previous_id", "E0007")],
+            })
+        };
+        for index in 1..=many {
+            item(index, "EXTENSION_MISMATCH", Severity::Medium);
+        }
+        item(many + 1, "UNREADABLE", Severity::High);
+        item(many + 2, "REGISTRY_PATH_CONTENT_CHANGED", Severity::Medium);
+        s.apply(&Event::EvidenceLinked {
+            index: many + 2,
+            path: "late.txt".into(),
+            evidence_id: Some("E0200".into()),
+            status: "registered".into(),
+        });
+        s.apply(&finished(1, many + 1));
+        assert_eq!(s.notable.len(), NOTABLE_SHOWN);
+        assert_eq!(
+            s.notable[0].finding.code, "UNREADABLE",
+            "a high finding is never pushed out by medium ones"
+        );
+        assert_eq!(s.notable_hidden(), (0, 7));
+        assert!(s.hidden_text().unwrap().contains("Medium 7"));
+        assert!(
+            s.evidence_lines()[0].contains("E0007"),
+            "new content is said even when its finding is not listed"
+        );
+    }
+
+    #[test]
+    fn the_report_opened_is_the_one_the_run_wrote() {
+        let mut s = GuiState::default();
+        s.start();
+        s.set_ui_lang("es");
+        s.apply(&finished(0, 0));
+        let report = s.outcome.as_ref().unwrap().report.clone();
+        assert!(report.ends_with("statistics.en.html"), "{report:?}");
+        assert!(
+            !s.result_is_outdated(),
+            "reading the result in another language is not a new setting"
+        );
+        s.set_lang("fr");
+        assert!(s.result_is_outdated());
+        s.set_lang("en");
+        assert!(!s.result_is_outdated());
+        s.start_refused();
+        assert!(
+            s.result_is_outdated(),
+            "an older result does not answer a refused start"
+        );
+    }
+
+    #[test]
+    fn a_result_stays_but_is_marked_when_the_settings_change() {
+        let mut s = GuiState::default();
+        s.add_input("a".into());
+        s.start();
+        s.apply(&finished(0, 0));
+        assert!(!s.result_is_outdated());
+        s.add_input("b".into());
+        assert!(s.result_is_outdated() && s.outcome.is_some());
+        s.remove_input(1);
+        assert!(!s.result_is_outdated());
+        s.toggle_algo(HashAlgo::Md5).unwrap();
+        assert!(s.result_is_outdated());
+    }
+
+    #[test]
+    fn start_says_what_is_missing() {
+        let mut s = GuiState::default();
+        assert_eq!(s.start_hint(), Some(s.tr("need_evidence")));
+        s.add_input("a".into());
+        assert!(s.start_hint().is_none() && s.can_start());
+        s.out_dir = " ".into();
+        assert_eq!(s.start_hint(), Some(s.tr("need_out")));
+        s.out_dir = "out".into();
+        s.set_timestamp(true, "");
+        assert_eq!(s.start_hint(), Some(s.tr("need_tsa")));
+        assert!(!s.can_start());
+        s.set_timestamp(false, "");
+        assert!(s.can_start());
+    }
+
+    #[test]
+    fn problems_found_before_the_run_are_explained_and_write_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let ev = d.path().join("ev");
+        std::fs::create_dir(&ev).unwrap();
+        for lang in ["en", "es", "fr"] {
+            let mut s = GuiState::default();
+            s.set_ui_lang(lang);
+            s.add_input(ev.clone());
+            s.out_dir = ev.join("out").display().to_string();
+            let e = s.to_config().unwrap_err();
+            assert!(e.contains(&ev.display().to_string()), "{e}");
+            assert!(!e.contains('{'), "{e}");
+            assert!(!ev.join("out").exists());
+
+            s.add_input(d.path().join("gone-1"));
+            s.add_input(d.path().join("gone-2"));
+            let e = s.missing_inputs().unwrap_err();
+            assert!(e.starts_with(&s.tr("inputs_missing")), "{e}");
+            assert!(e.contains("gone-1") && e.contains("gone-2"), "{e}");
+
+            let mut s = GuiState::default();
+            s.set_ui_lang(lang);
+            s.set_case_dir(&d.path().join("new-case").display().to_string());
+            assert_eq!(s.to_config().unwrap_err(), s.tr("case_without_evidence"));
+            s.add_input(ev.clone());
+            assert_eq!(s.to_config().unwrap_err(), s.tr("new_case_needs_id"));
+        }
+    }
+
+    #[test]
+    fn a_password_typed_after_a_run_marks_its_result_as_outdated() {
+        let mut s = GuiState {
+            outcome: Some(Outcome::default()),
+            ..Default::default()
+        };
+        s.run_settings = s.settings_key();
+        assert!(!s.result_is_outdated());
+        s.p12_password.buffer().push('x');
+        assert!(s.result_is_outdated());
+    }
+
+    #[test]
+    fn an_edited_timestamp_address_is_audited() {
+        // The address field writes tsa_url on every key press and calls set_timestamp when it loses focus.
+        let mut s = GuiState {
+            tsa_url: "http://tsa.example".into(),
+            ..Default::default()
+        };
+        s.set_timestamp(true, "http://tsa.example");
+        s.set_timestamp(true, "http://tsa.example");
+        let n =
+            s.ui.actions
+                .iter()
+                .filter(|(a, _)| a == "ui_timestamp_changed")
+                .count();
+        assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn the_report_language_follows_the_window_until_chosen() {
+        let mut s = GuiState::default();
+        s.set_ui_lang("es");
+        assert_eq!(s.lang, "es");
+        s.set_lang("fr");
+        s.set_ui_lang("en");
+        assert_eq!(s.lang, "fr");
     }
 
     #[test]
@@ -1296,7 +1805,7 @@ mod tests {
             "a missing OCSP file is refused"
         );
         s.remove_revocation_file(RevFile::Ocsp, 0);
-        s.add_input(PathBuf::from("."));
+        s.add_input(root().join("examples/sample/evidence"));
         let cfg = s.to_config().unwrap();
         assert_eq!(cfg.cert.validation.purpose, Purpose::TlsServer);
         let actions: Vec<&str> = cfg.preamble.iter().map(|(a, _)| a.as_str()).collect();
@@ -1329,7 +1838,7 @@ mod tests {
 
         // Analyze: the PKCS#12 and signing passwords go into one run's configuration, then the fields are empty.
         let mut g = GuiState::default();
-        g.add_input(PathBuf::from("."));
+        g.add_input(root().join("examples/sample/evidence"));
         g.p12_password.buffer().push_str("p12-Secret-1");
         g.sign_password.buffer().push_str("sign-Secret-2");
         assert!(
@@ -1539,7 +2048,7 @@ mod tests {
         s.set_timestamp(false, "http://tsa.example");
         s.set_sign_cert("missing.p12");
         s.set_tab(Tab::Create);
-        s.add_input(PathBuf::from("."));
+        s.add_input(root().join("examples/sample/evidence"));
         assert!(s.to_config().is_err(), "missing certificate refused");
         s.set_sign_cert("");
         let cfg = s.to_config().unwrap();

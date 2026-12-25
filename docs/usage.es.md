@@ -172,7 +172,7 @@ flowchart TB
     I --> K["custody.* — registro de custodia"]
 ```
 
-Sin `--case-dir`, `logs\<RUN-ID>\` y `reports\<RUN-ID>\` se crean dentro de `--out` (por defecto `.\rakvor-out`).
+Sin `--case-dir`, `logs\<RUN-ID>\` y `reports\<RUN-ID>\` se crean dentro de `--out` (por defecto `.\rakvor-out`). Una carpeta dentro de una carpeta de evidencia se rechaza antes de escribir nada.
 
 | Salida | Para | Para qué sirve |
 | --- | --- | --- |

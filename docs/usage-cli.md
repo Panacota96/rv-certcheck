@@ -137,6 +137,7 @@ Options:
 
   -o, --out <DIR>
           Folder where logs/ and reports/ are created. Created if missing. Ignored with --case-dir.
+          A folder inside an evidence folder is refused: nothing is written there.
           
           Default: ./rakvor-out. Example: --out E:\case-014\rv-certcheck
 

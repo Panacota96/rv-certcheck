@@ -140,11 +140,9 @@ fn drawn_inputs_match_the_registry_across_tabs_and_wizards() {
     trust.trust_inspect(0);
     collect(trust);
 
-    let mut s = GuiState {
-        timestamp: false,
-        out_dir: tmp.path().display().to_string(),
-        ..Default::default()
-    };
+    let mut s = GuiState::default();
+    s.timestamp = false;
+    s.out_dir = tmp.path().display().to_string();
     s.add_input(sample.join("evidence"));
     s.add_anchor_file(Some(anchor));
     s.set_at(AtChoice::Date, "2026-06-01T00:00:00Z");
@@ -179,36 +177,28 @@ fn drawn_inputs_match_the_registry_across_tabs_and_wizards() {
     running.start();
     collect(running);
     for w in Wizard::ALL {
-        let mut s = GuiState {
-            tab: Tab::Create,
-            ..Default::default()
-        };
+        let mut s = GuiState::default();
+        s.tab = Tab::Create;
         s.create_set_wizard(Some(w));
         collect(s);
     }
     for w in [Wizard::NewRoot, Wizard::Import, Wizard::Issue] {
-        let mut s = GuiState {
-            tab: Tab::Create,
-            ..Default::default()
-        };
+        let mut s = GuiState::default();
+        s.tab = Tab::Create;
         s.create_set_wizard(Some(w));
         s.create.issue.profile = IssueProfile::TlsServer;
         s.create_set_key_mode(w, KeyMode::Token);
         list_token(&mut s, tmp.path());
         collect(s);
     }
-    let mut csr = GuiState {
-        tab: Tab::Create,
-        ..Default::default()
-    };
+    let mut csr = GuiState::default();
+    csr.tab = Tab::Create;
     csr.create_set_wizard(Some(Wizard::Issue));
     csr.create.issue.profile = IssueProfile::TlsServer;
     csr.create.issue.use_csr = true;
     collect(csr);
-    let mut finished = GuiState {
-        tab: Tab::Create,
-        ..Default::default()
-    };
+    let mut finished = GuiState::default();
+    finished.tab = Tab::Create;
     finished.create.last = Some(result.outcome);
     finished.create.last_folder = Some(tmp.path().into());
     collect(finished);
@@ -261,10 +251,8 @@ fn token_rows_and_picker_follow_the_listing() {
         out.shapes.iter().any(|s| find(&s.shape, text))
     };
     for (path, listed) in [("a.dll", true), ("b.dll", false)] {
-        let mut s = GuiState {
-            tab: Tab::Create,
-            ..Default::default()
-        };
+        let mut s = GuiState::default();
+        s.tab = Tab::Create;
         s.create_set_wizard(Some(Wizard::NewRoot));
         s.create_set_key_mode(Wizard::NewRoot, KeyMode::Token);
         list_token(&mut s, tmp.path());
@@ -351,10 +339,9 @@ fn required_fields_are_marked() {
 #[test]
 fn the_panel_opens_and_escape_closes_it_recorded() {
     for tab in Tab::ALL {
-        let mut a = HashInvApp::from_state(GuiState {
-            tab,
-            ..Default::default()
-        });
+        let mut state = GuiState::default();
+        state.tab = tab;
+        let mut a = HashInvApp::from_state(state);
         let ctx = egui::Context::default();
         let out = frame(&mut a, &ctx, vec![]);
         click_label(&mut a, &ctx, &out, "How to use");
