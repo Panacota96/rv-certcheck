@@ -114,6 +114,10 @@ made before this check existed do not do it), and the cross-links between the ca
 ([case-folder.md](case-folder.md#how-a-reviewer-verifies-a-case)). Exit 0 = intact (warnings printed), 3 = broken,
 1 = not a case folder. `--rehash` also re-reads every registered item still reachable at its registered path.
 
+A path on a network share was written by whoever created the case, so no tool opens it by itself. `verify-case`
+names it and opens it only with `--allow-network-paths`. A run that takes its evidence from the registry stops and
+says which item it is: add that file, or its folder, to the inputs.
+
 ### 2.4 The same from the desktop app
 
 See [usage-gui.md](usage-gui.md). The engine, outputs and findings are the same as the CLI's; every setting
@@ -353,9 +357,10 @@ rv-certcheck verify-log D:\cases\CASE-2026-014\runs\rv-certcheck\20261021T154339
 #     not re-hashed: logs/timestamp-00022.tsr (RFC 3161 token: checked by the timestamp verification)
 ```
 
-The last line says what vouches for the length of the log. A standalone run with a timestamp prints
+The last line says what vouches for the length of the log. A standalone run with a timestamp and `--tsa-ca` prints
 `truncation: entries up to #22 are anchored by the RFC 3161 timestamp (timestamp-00022.json); 3 entries after it
-(timestamp_obtained, statistics_report_written, run_finished) cannot be proven complete`; a standalone run without
+(timestamp_obtained, statistics_report_written, run_finished) cannot be proven complete`; without `--tsa-ca` it prints
+`truncation not excluded`, because anyone can make a timestamp; a standalone run without
 a timestamp prints `truncation not detectable without a timestamp or case record`. A log shorter than its
 timestamp or case record is `BROKEN` (`truncated: …`, exit 3).
 

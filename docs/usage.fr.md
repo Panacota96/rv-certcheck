@@ -120,6 +120,10 @@ le font pas), et les liens croisés entre le journal de l'affaire et chaque exé
 affichés), 3 = rompu, 1 = pas un dossier d'affaire. `--rehash` relit aussi chaque élément enregistré encore accessible
 à son chemin enregistré.
 
+Un chemin sur un partage réseau a été écrit par la personne qui a créé l'affaire : aucun outil ne l'ouvre de lui-même.
+`verify-case` le nomme et ne l'ouvre qu'avec `--allow-network-paths`. Une exécution qui prend ses éléments dans le
+registre s'arrête et indique lequel est concerné : ajoutez ce fichier, ou son dossier, aux entrées.
+
 ### 2.4 La même chose depuis l'application de bureau
 
 Voir [usage-gui.fr.md](usage-gui.fr.md). Le moteur, les sorties et les constatations sont les mêmes que ceux de la
@@ -363,9 +367,10 @@ rv-certcheck verify-log D:\cases\CASE-2026-014\runs\rv-certcheck\20261021T154339
 #     not re-hashed: logs/timestamp-00022.tsr (RFC 3161 token: checked by the timestamp verification)
 ```
 
-La dernière ligne dit ce qui garantit la longueur du journal. Une exécution autonome horodatée affiche
+La dernière ligne dit ce qui garantit la longueur du journal. Une exécution autonome horodatée affiche, avec `--tsa-ca`,
 `truncation: entries up to #22 are anchored by the RFC 3161 timestamp (timestamp-00022.json); 3 entries after it
-(timestamp_obtained, statistics_report_written, run_finished) cannot be proven complete` ; une exécution autonome sans
+(timestamp_obtained, statistics_report_written, run_finished) cannot be proven complete` ; sans `--tsa-ca` elle affiche
+`truncation not excluded`, car n'importe qui peut créer un horodatage ; une exécution autonome sans
 horodatage affiche `truncation not detectable without a timestamp or case record`. Un journal plus court que son
 horodatage ou que le registre de l'affaire est `BROKEN` (`truncated: …`, code 3).
 

@@ -153,7 +153,7 @@ flowchart TB
     C -- yes --> D["for every run_started"]
     D --> E{"run audit.jsonl intact,<br/>timestamps valid?"}
     E -- no --> X
-    E -- yes --> F{"case_linked → run_started<br/>and run_finished → final audit entry?"}
+    E -- yes --> F{"case_linked → run_started<br/>and run_finished → final audit entry?<br/>every run folder announced?"}
     F -- no --> X
     F -- yes --> R{"every output the run's<br/>audit.jsonl records unchanged?"}
     R -- no --> X
@@ -168,8 +168,29 @@ flowchart TB
    deleted or replaced output is exit 3, named as `run <RUN-ID>: output reports/…`.
    `--rehash` also re-hashes every registered item still reachable at its registered path (the latest registration
    of a path) and compares it with the registry: a difference is exit 3, an unreachable item a warning.
+   With `--tsa-ca <CA bundle>` the certificate of every timestamp's authority must chain to a trusted one.
    `rv-certcheck verify-log <CASE>/runs/<tool>/<RUN-ID>/logs` checks one run and anchors its end to `run_finished` in
    the case log.
+   What `verify-case` reports besides:
+
+   | Observation | Result |
+   | --- | --- |
+   | Registry, case log and the log of the registering run do not agree, in either direction: an item whose path, hashes or origin differ from what the run logged, an item that is missing or that no run added, a registration in one log that the other does not hold | problem |
+   | A run folder that the case log does not announce | problem: its entries were removed, or the folder was added |
+   | A run that finished, without `run_finished` in the case log | problem: the entry was removed, or the app stopped between the two writes |
+   | A `run_dir` that is not this run's folder in the case, or a link on the way | problem; it is not opened |
+   | A `review.jsonl` that was edited or belongs to another run | problem |
+   | A file in `reports/` or `logs/` that the audit log does not record | warning with its name |
+   | A registered item on a network path | warning; opened only with `--rehash --allow-network-paths` |
+   | A registered item on a device path, or behind a link that cannot be read | warning; never opened |
+   | `evidence/registry.csv` that differs from `registry.json` | warning |
+   | A file in `runs/` that is no run folder (`.DS_Store`, `desktop.ini`) | warning |
+   | A timestamp whose authority was not checked | warning |
+
+   Nothing in a case is signed with a secret key: someone who rewrites **all** its logs, or cuts them at the end
+   together with the run folders, leaves a case that verifies. The output says so every time and prints the final
+   hash of the case log: write it down outside the case (in the minutes, for example) and compare it later. A run does not open a registered network or device path by itself either: add the file, or its
+   folder, to the inputs.
 2. Independently of any Rakvor binary: `python tests/verify_chain.py <CASE>/runs/<tool>/<RUN-ID>/logs` re-checks a
    run (chain, hash register and every output its audit log records); the case log uses the same chain rule, and
    `sha256sum evidence/registry.json` must equal the last

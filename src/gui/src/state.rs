@@ -902,7 +902,10 @@ impl GuiState {
             {
                 return Err(self.tr("case_without_evidence"));
             }
-            if case_id.is_none() && !Path::new(self.case_dir.trim()).join("case.json").exists() {
+            if case_id.is_none()
+                && std::fs::symlink_metadata(Path::new(self.case_dir.trim()).join("case.json"))
+                    .is_err()
+            {
                 return Err(self.tr("new_case_needs_id"));
             }
             case::preflight(Path::new(self.case_dir.trim()), case_id.as_deref(), &[])

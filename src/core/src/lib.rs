@@ -13,6 +13,7 @@
 pub mod analyzer;
 pub mod audit;
 pub mod case;
+pub mod casepath;
 pub mod certscan;
 pub mod creation;
 pub mod env;
@@ -22,6 +23,7 @@ pub mod i18n;
 pub mod input;
 pub mod outputs;
 pub mod report;
+pub mod review;
 pub mod run;
 pub mod time;
 pub mod trust;
