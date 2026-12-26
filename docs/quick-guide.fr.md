@@ -245,6 +245,8 @@ fichier `--tsa-ca` ne peut pas être lu. La révocation du certificat de la TSA 
    OK  case CASE-2026-014: 8 case-log entries, 13 registered items, 3 runs verified: cases\CASE-2026-014
        outputs: 348 verified of 348 recorded by the runs' audit logs
        re-hashed 13 of 13 registered items: 13 match the registry
+       final case-log entry: #8 9f2c…
+       note: a case whose logs were all rewritten, or cut at the end with their run folders, cannot be told from an original: compare the final hash with a copy kept elsewhere
    ```
 
 **Ce qu'elle écrit :** rien. Elle lit seulement.
@@ -252,7 +254,10 @@ fichier `--tsa-ca` ne peut pas être lu. La révocation du certificat de la TSA 
 **Comment lire le résultat :** `OK` (code de sortie 0) signifie que le journal de l'affaire, le registre, le journal
 d'audit de chaque exécution (de tout outil Rakvor) et les sorties consignées par les exécutions sont intacts. Les
 avertissements (par exemple une exécution encore en cours, ou un fichier enregistré inaccessible pour `--rehash`) sont
-affichés mais ne font pas échouer la vérification. Un fichier qui diffère du registre est un problème. `BROKEN` (code
+affichés mais ne font pas échouer la vérification. Un fichier qui diffère du registre est un problème. Un dossier d'exécution que le journal de l'affaire n'annonce pas, ou une exécution terminée
+dont la fin y manque, est aussi un problème. Les éléments enregistrés sur un chemin réseau sont nommés, pas ouverts,
+sauf si vous ajoutez `--allow-network-paths` : ce chemin a été écrit par la personne qui a créé l'affaire. Ajoutez
+`--tsa-ca <fichier de CA>` pour vérifier aussi qui a émis les horodatages ; sans lui, c'est un avertissement. `BROKEN` (code
 de sortie 3) liste chaque contrôle en échec. Le code de sortie 1 signifie que le dossier n'est pas un dossier
 d'affaire (pas de `case.json`).
 
@@ -280,7 +285,7 @@ d'affaire (pas de `case.json`).
    ```text
    OK  22 entries, chain intact: offline\logs\20261126T141705Z-40f951\audit.jsonl
        timestamp 2026-11-26T14:17:06Z by http://timestamp.digicert.com covers entry #21: TSA signature valid (signer: CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US); chain not checked (pass --tsa-ca <CA bundle> to validate it)
-       truncation: entries up to #21 are anchored by the RFC 3161 timestamp (timestamp-00021.json); 1 entry after it (timestamp_obtained) cannot be proven complete
+       truncation not excluded: the timestamp's authority was not checked against a trusted list (use --tsa-ca)
        outputs: 31 verified of 32 recorded (sha256), 1 skipped
        not re-hashed: logs/timestamp-00021.tsr (RFC 3161 token: checked by the timestamp verification)
    ```

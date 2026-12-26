@@ -207,8 +207,13 @@ CHECKS:
     still contain the entry covered by its RFC 3161 timestamp (covers_seq) and, for a run inside
     a case folder (<CASE>/runs/<TOOL>/<RUN-ID>/logs), end with the audit head that the case log
     recorded at run_finished (only timestamp_obtained may follow). Entries after the last
-    anchored one are listed as not provable; with neither record the output says
+    anchored one are listed as not provable. A timestamp counts only with --tsa-ca, because anyone
+    can make one: without it the output says \"truncation not excluded\"; with neither record it says
     \"truncation not detectable without a timestamp or case record\";
+  - the review log: review.jsonl in the same folder, when there is one: its own chain, its link to
+    this run's run_finished entry, every entry naming this run. The output adds
+    \"review.jsonl: N entries, chain intact\"; an edited one, or one copied from another run, is
+    a failure;
   - recorded outputs: every file the log says the run wrote (item reports, statistics,
     hashes.csv, environment.json; a creation run's report.json and report.txt) is re-hashed
     with each algorithm recorded and compared; the latest entry for a file wins. A missing,
@@ -284,6 +289,7 @@ EXIT CODES:
         /// Example: rakvor-out/logs/20261019T101500Z-a1b2c3
         log: PathBuf,
         /// RFC 3161 time-stamping authority.
+        /// It must sign with RSA: another token is not kept.
         /// Default: http://timestamp.digicert.com
         /// Example: --tsa-url https://freetsa.org/tsr
         #[arg(long, value_name = "URL", default_value = DEFAULT_TSA, verbatim_doc_comment, hide_default_value = true)]
@@ -300,13 +306,20 @@ CHECKS:
   - case-log.jsonl is an intact hash chain starting with case_created; case.json is unchanged;
   - evidence/registry.json has the SHA-256 recorded at the last registry change;
   - every run announced in the case log has an intact audit.jsonl (and valid timestamp
-    tokens: imprint and TSA signature; the TSA chain is not checked, use verify-log
-    --tsa-ca), its case_linked entry points to its run_started entry, and the audit head
+    tokens: imprint and TSA signature; with --tsa-ca also the TSA chain), an intact
+    review.jsonl when there is one, its case_linked entry points to its run_started entry, and the audit head
     recorded at run_finished is its final entry (only timestamp_obtained may follow);
+  - every run folder is announced in the case log, and a run that finished has its
+    run_finished there. Paths in the case log are followed only inside the case folder, and
+    links are not followed;
   - every output file a run's audit log records (reports, hashes.csv, environment.json) is
     re-hashed and compared with the recorded digests (edited, deleted or replaced: a problem);
   - with --rehash: every registered item still reachable at its registered path is read again
-    and its digests are compared with the registry (the latest registration of a path).
+    and its digests are compared with the registry (the latest registration of a path). Items
+    on a network or device path are named, not opened, unless --allow-network-paths is given.
+
+  Entries removed from the end of the case log together with their run folders cannot be
+  detected; the output says so.
 
 EXAMPLES:
   Check the case log, the registry and every run of the case:
@@ -333,6 +346,18 @@ EXIT CODES:
         /// Example: --rehash
         #[arg(long, verbatim_doc_comment)]
         rehash: bool,
+        /// With --rehash, also open items that the case registers on a network or device path.
+        /// Default: off (they are named, not opened: whoever made the case wrote the path)
+        /// Example: --rehash --allow-network-paths
+        #[arg(long, requires = "rehash", verbatim_doc_comment)]
+        allow_network_paths: bool,
+        /// CA bundle (PEM with one or more certificates, or one DER certificate) that the TSA
+        /// certificate of every timestamp token must chain to, at the token's genTime.
+        ///
+        /// Default: none (the TSA signature is checked, the chain is not).
+        /// Example: --tsa-ca C:\certs\tsa-roots.pem
+        #[arg(long, value_name = "PEM", verbatim_doc_comment)]
+        tsa_ca: Option<PathBuf>,
     },
     /// Check whether a newer release of this tool is published (notify only: nothing is downloaded).
     #[command(after_long_help = "\
@@ -516,6 +541,7 @@ struct AnalyzeArgs {
     jurisdiction: String,
 
     /// RFC 3161 time-stamping authority for the audit chain head.
+    /// It must sign with RSA: another token is not kept and the timestamp stays pending.
     /// Default: http://timestamp.digicert.com
     /// Example: --tsa-url https://freetsa.org/tsr
     #[arg(long, value_name = "URL", default_value = DEFAULT_TSA, verbatim_doc_comment, hide_default_value = true)]
@@ -650,7 +676,12 @@ fn main() -> ExitCode {
         Command::Tokens(c) => commands::tokens(c),
         Command::TrustList(c) => commands::trust_list(c),
         Command::VerifyLog { log, tsa_ca } => verify_log(log, tsa_ca),
-        Command::VerifyCase { case, rehash } => verify_case(case, rehash),
+        Command::VerifyCase {
+            case,
+            rehash,
+            allow_network_paths,
+            tsa_ca,
+        } => verify_case(case, rehash, allow_network_paths, tsa_ca),
         Command::SelfTest => self_test(),
         Command::Timestamp {
             log,
@@ -922,6 +953,7 @@ fn timestamp(log: PathBuf, tsa_url: String, actor: Option<String>) -> u8 {
     } else {
         log
     };
+    let dir = audit::log_dir(&dir);
     if !dir.join("audit.jsonl").is_file() {
         eprintln!(
             "error: no audit log at {}: nothing to timestamp",
@@ -977,6 +1009,8 @@ fn verify_log(log: PathBuf, tsa_ca: Option<PathBuf>) -> u8 {
             return EXIT_ERROR;
         }
     };
+    // What the log says is shown, never obeyed: no control character reaches the terminal.
+    let plain = rv_certcheck_core::casepath::printable;
     if v.problems.is_empty() {
         println!(
             "OK  {} entries, chain intact: {}",
@@ -984,23 +1018,26 @@ fn verify_log(log: PathBuf, tsa_ca: Option<PathBuf>) -> u8 {
             path.display()
         );
         for t in &v.timestamps {
-            println!("    {}", t);
+            println!("    {}", plain(t));
         }
-        println!("    {}", v.truncation);
+        println!("    {}", plain(&v.truncation));
+        if let Some(n) = v.review_entries {
+            println!("    review.jsonl: {} entries, chain intact", n);
+        }
     } else {
         println!("BROKEN  {}", path.display());
         for p in &v.problems {
-            println!("  - {}", p);
+            println!("  - {}", plain(p));
         }
     }
     if let Some(o) = &v.outputs {
         println!("    {}", o.summary());
         for s in o.skipped_lines() {
-            println!("    {}", s);
+            println!("    {}", plain(&s));
         }
     }
     for w in &v.warnings {
-        println!("  warning: {}", w);
+        println!("  warning: {}", plain(w));
     }
     if v.problems.is_empty() {
         EXIT_OK
@@ -1009,8 +1046,14 @@ fn verify_log(log: PathBuf, tsa_ca: Option<PathBuf>) -> u8 {
     }
 }
 
-fn verify_case(dir: PathBuf, rehash: bool) -> u8 {
-    if !dir.join(case::CASE_FILE).is_file() {
+fn verify_case(
+    dir: PathBuf,
+    rehash: bool,
+    allow_network_paths: bool,
+    tsa_ca: Option<PathBuf>,
+) -> u8 {
+    // Not followed when it is a link: it can lead to another computer.
+    if std::fs::symlink_metadata(dir.join(case::CASE_FILE)).is_err() {
         eprintln!(
             "error: {} is not a case folder (no {})",
             dir.display(),
@@ -1018,12 +1061,21 @@ fn verify_case(dir: PathBuf, rehash: bool) -> u8 {
         );
         return EXIT_ERROR;
     }
-    let mut v = case::verify_case(&dir);
-    let rehashed = rehash.then(|| case::rehash_registry(&dir, &mut v));
+    let anchors = match tsa_ca.as_deref().map(trust::load_ca_bundle).transpose() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("error: {}", e);
+            return EXIT_ERROR;
+        }
+    };
+    // What the case says is shown, never obeyed: no control character reaches the terminal.
+    let plain = rv_certcheck_core::casepath::printable;
+    let mut v = case::verify_case_with(&dir, anchors.as_deref());
+    let rehashed = rehash.then(|| case::rehash_registry(&dir, allow_network_paths, &mut v));
     if v.problems.is_empty() {
         println!(
             "OK  case {}: {} case-log entries, {} registered items, {} runs verified: {}",
-            v.case_id,
+            plain(&v.case_id),
             v.entries,
             v.registry_items,
             v.runs,
@@ -1039,14 +1091,24 @@ fn verify_case(dir: PathBuf, rehash: bool) -> u8 {
                 r.checked, r.registered, r.matched
             );
         }
+        if !v.head.is_empty() {
+            println!("    final case-log entry: #{} {}", v.entries, v.head);
+        }
+        if v.review_entries > 0 {
+            println!(
+                "    review logs: {} entries, chains intact",
+                v.review_entries
+            );
+        }
+        println!("    note: {}", case::CASE_LOG_LIMIT);
         for w in &v.warnings {
-            println!("  warning: {}", w);
+            println!("  warning: {}", plain(w));
         }
         EXIT_OK
     } else {
-        println!("BROKEN  case {}: {}", v.case_id, dir.display());
+        println!("BROKEN  case {}: {}", plain(&v.case_id), dir.display());
         for p in &v.problems {
-            println!("  - {}", p);
+            println!("  - {}", plain(p));
         }
         println!(
             "    outputs: {} verified of {} recorded by the runs' audit logs",
@@ -1058,8 +1120,12 @@ fn verify_case(dir: PathBuf, rehash: bool) -> u8 {
                 r.checked, r.registered, r.matched
             );
         }
+        if !v.head.is_empty() {
+            println!("    final case-log entry: #{} {}", v.entries, v.head);
+        }
+        println!("    note: {}", case::CASE_LOG_LIMIT);
         for w in &v.warnings {
-            println!("  warning: {}", w);
+            println!("  warning: {}", plain(w));
         }
         EXIT_FINDINGS
     }

@@ -118,6 +118,10 @@ existiera esta comprobación no lo hacen), y los enlaces cruzados entre el log d
 impresas), 3 = roto, 1 = no es una carpeta de caso. `--rehash` vuelve a leer además cada elemento registrado que siga
 accesible en su ruta registrada.
 
+Una ruta en una carpeta compartida de red la escribió quien creó el caso, así que ninguna herramienta la abre por sí
+sola. `verify-case` la nombra y solo la abre con `--allow-network-paths`. Una ejecución que toma su evidencia del
+registro se detiene y dice de qué elemento se trata: agregue ese archivo, o su carpeta, a las entradas.
+
 ### 2.4 Lo mismo desde la aplicación de escritorio
 
 Ver [usage-gui.es.md](usage-gui.es.md). El motor, las salidas y los hallazgos son los mismos que los de la CLI; cada
@@ -361,9 +365,11 @@ rv-certcheck verify-log D:\cases\CASE-2026-014\runs\rv-certcheck\20261021T154339
 #     not re-hashed: logs/timestamp-00022.tsr (RFC 3161 token: checked by the timestamp verification)
 ```
 
-La última línea dice qué respalda la longitud del log. Una ejecución independiente con sello de tiempo imprime
+La última línea dice qué respalda la longitud del log. Una ejecución independiente con sello de tiempo y
+`--tsa-ca` imprime
 `truncation: entries up to #22 are anchored by the RFC 3161 timestamp (timestamp-00022.json); 3 entries after it
-(timestamp_obtained, statistics_report_written, run_finished) cannot be proven complete`; una ejecución independiente
+(timestamp_obtained, statistics_report_written, run_finished) cannot be proven complete`; sin `--tsa-ca` imprime
+`truncation not excluded`, porque cualquiera puede crear un sello de tiempo; una ejecución independiente
 sin sello de tiempo imprime `truncation not detectable without a timestamp or case record`. Un log más corto que su
 sello de tiempo o su registro del caso es `BROKEN` (`truncated: …`, código 3).
 

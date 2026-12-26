@@ -21,3 +21,4 @@ tests/fixtures/openssl/** binary
 *.tst binary
 *.ocsp binary
 tests/fixtures/inventory/** binary
+tests/contracts/case/** binary

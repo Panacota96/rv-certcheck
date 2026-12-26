@@ -177,6 +177,7 @@ registre de l'affaire écrit à l'entrée ; il n'enregistre jamais d'éléments)
 | [docs/usage-gui.fr.md](docs/usage-gui.fr.md) | L'application de bureau |
 | [docs/architecture.md](docs/architecture.md) | Crates, flux de données, place d'OpenSSL (en anglais) |
 | [docs/forensic-audit.md](docs/forensic-audit.md) | Piste d'audit, `issued.jsonl` du dossier de l'AC, traitement des preuves, correspondance ISO/IEC 27037 (en anglais) |
+| [docs/contracts.md](docs/contracts.md) | Les formats communs à tous les outils Rakvor : qui écrit chaque fichier, qui le lit et les règles pour les deux (en anglais) |
 | [docs/case-folder.md](docs/case-folder.md) | Dossier partagé de l'affaire : registre, journal de l'affaire, rôle d'analyse, `verify-case` (en anglais) |
 | [docs/development.md](docs/development.md) | Compilation, tests, CI/CD et publication (en anglais) |
 | [docs/adr/](docs/adr/0001-language.md) | Décisions d'architecture (langage ; en anglais) |

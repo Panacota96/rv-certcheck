@@ -173,6 +173,7 @@ it never registers evidence) and its main verb is `analyze`.
 | [docs/usage-gui.md](docs/usage-gui.md) | The desktop app |
 | [docs/architecture.md](docs/architecture.md) | Crates, data flow, where OpenSSL sits |
 | [docs/forensic-audit.md](docs/forensic-audit.md) | Audit trail, the CA folder's `issued.jsonl`, evidence handling, ISO/IEC 27037 mapping |
+| [docs/contracts.md](docs/contracts.md) | The formats shared by all Rakvor tools: who writes each file, who reads it, rules for both |
 | [docs/case-folder.md](docs/case-folder.md) | Shared case folder: registry, case log, the analysis role, `verify-case` |
 | [docs/development.md](docs/development.md) | Building, testing, CI/CD and releasing |
 | [docs/adr/](docs/adr/0001-language.md) | Architecture decisions (language) |
