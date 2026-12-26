@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries are generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by release-please and reviewed by a human.
 
+## [0.5.0](https://github.com/Panacota96/rv-certcheck/compare/v0.4.0...v0.5.0) (2026-12-26)
+
+
+### Features
+
+* **gui:** name serious findings and mark outdated results ([#50](https://github.com/Panacota96/rv-certcheck/issues/50)) ([bec9028](https://github.com/Panacota96/rv-certcheck/commit/bec902892c4196b4f1f97c4fd46f24c80d45daf0))
+
+
+### Bug Fixes
+
+* check a case the same way in every tool ([#51](https://github.com/Panacota96/rv-certcheck/issues/51)) ([0806fba](https://github.com/Panacota96/rv-certcheck/commit/0806fba4174131fb7e6d11589c461b191d0e90e1))
+* **gui:** end the audit log when the window closes during a run ([#47](https://github.com/Panacota96/rv-certcheck/issues/47)) ([069d558](https://github.com/Panacota96/rv-certcheck/commit/069d55864ba923965e37353c70d4eb6fa89595e7))
+
 ## [0.4.0](https://github.com/Panacota96/rv-certcheck/compare/v0.3.4...v0.4.0) (2026-12-23)
 
 
