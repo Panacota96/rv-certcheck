@@ -63,7 +63,7 @@ cms = { version = "0.2", features = ["builder"] }
 x509-tsp = "0.1"
 x509-cert = { version = "0.2", features = ["builder"] }
 der = { version = "0.7", features = ["alloc", "oid"] }
-spki = "0.7"
+spki = "0.8"
 const-oid = { version = "0.9", features = ["db"] }
 # RSA PKCS#1 v1.5 PDF signatures of the reports (core, trust.rs).
 rsa = { version = "0.9", features = ["sha2"] }
