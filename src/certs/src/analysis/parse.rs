@@ -386,7 +386,10 @@ pub fn cert_info(der: &[u8]) -> CertResult<CertInfo> {
     let serial_hex = x
         .serial_number()
         .to_bn()
-        .and_then(|b| b.to_hex_str().map(|s| s.to_ascii_lowercase()))
+        .map(|b| {
+            let sign = if b.is_negative() { "-" } else { "" };
+            format!("{sign}{}", int_hex(&b.to_vec()))
+        })
         .map_err(|e| parse_err("serial number", e))?;
     let pubkey = x.public_key().ok();
     let self_issued =
@@ -698,6 +701,24 @@ fn gt_epoch(t: &x509_ocsp::OcspGeneralizedTime) -> i64 {
 }
 
 pub fn ocsp_info(der: &[u8]) -> CertResult<OcspInfo> {
+    ocsp_info_matching(der, |_| true)
+}
+
+// Keep the signed statuses independent of the optional certificates used for display.
+// OpenSSL verifies the original BasicOCSPResponse, including delegated responder selection.
+#[derive(der::Sequence)]
+struct BasicResponse<'a> {
+    tbs_response_data: x509_ocsp::ResponseData,
+    signature_algorithm: spki::AlgorithmIdentifierOwned,
+    signature: der::asn1::BitStringRef<'a>,
+    #[asn1(context_specific = "0", optional = "true", tag_mode = "EXPLICIT")]
+    certs: Option<Vec<der::AnyRef<'a>>>,
+}
+
+pub(super) fn ocsp_info_matching(
+    der: &[u8],
+    matches: impl Fn(&x509_ocsp::CertId) -> bool,
+) -> CertResult<OcspInfo> {
     use der::{Decode, Encode};
     let o =
         openssl::ocsp::OcspResponse::from_der(der).map_err(|e| parse_err("OCSP response", e))?;
@@ -711,8 +732,12 @@ pub fn ocsp_info(der: &[u8]) -> CertResult<OcspInfo> {
         .ok()
         .and_then(|r| r.response_bytes)
         .filter(|rb| rb.response_type.to_string() == "1.3.6.1.5.5.7.48.1.1")
-        .and_then(|rb| x509_ocsp::BasicOcspResponse::from_der(rb.response.as_bytes()).ok());
-    if let Some(b) = basic {
+        .map(|rb| rb.response);
+    // Keep the original DER in the run even on a decode failure. Only decoded
+    // ResponseData has the mandatory producedAt, including when no CertID matches.
+    if let Some(bytes) = basic
+        && let Ok(b) = BasicResponse::from_der(bytes.as_bytes())
+    {
         let rd = &b.tbs_response_data;
         info.produced_at = Some(epoch_to_rfc3339(gt_epoch(&rd.produced_at)));
         info.responder = Some(match &rd.responder_id {
@@ -721,7 +746,7 @@ pub fn ocsp_info(der: &[u8]) -> CertResult<OcspInfo> {
             }
             x509_ocsp::ResponderId::ByKey(k) => format!("key:{}", hex(k.as_bytes())),
         });
-        for s in &rd.responses {
+        for s in rd.responses.iter().filter(|s| matches(&s.cert_id)) {
             let (status, revoked_at, reason) = match &s.cert_status {
                 x509_ocsp::CertStatus::Good(_) => ("good", None, None),
                 x509_ocsp::CertStatus::Revoked(r) => (
@@ -749,8 +774,10 @@ pub fn ocsp_info(der: &[u8]) -> CertResult<OcspInfo> {
             });
         }
         for c in b.certs.iter().flatten() {
-            if let Ok(d) = c.to_der() {
-                info.certificates.push(cert_info(&d)?);
+            if let Ok(d) = c.to_der()
+                && let Ok(cert) = cert_info(&d)
+            {
+                info.certificates.push(cert);
             }
         }
     }

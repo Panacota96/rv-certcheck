@@ -370,32 +370,48 @@ at the instant given and prints it.
 ## B7 Revocation: CRL and OCSP rules
 
 The tool runs its **own** revocation check for every non-anchor node of the path, whatever OpenSSL's CRL flags
-(`check_detailed()` in revocation.rs). Rules, quoted from the code:
+(`check_detailed()` in revocation.rs). The rules below apply.
 
-**A CRL covers a certificate** (RFC 5280 §5, §6.3) when its issuer name equals the certificate's issuer name and
-its signature verifies with the issuer certificate's public key; an issuer whose keyUsage is present without
-cRLSign is refused. **Indirect CRLs, delta CRLs and delegated CRL signers are not supported in v0.1.**
+**CRLs** (RFC 5280 §5, §6.3). The certificate's own issuer must sign the list. The issuer names must
+match and keyUsage, if present, must allow cRLSign. The list must cover the certificate type. Indirect CRLs,
+delegated CRL signers, entries with `certificateIssuer` and unknown critical extensions on the list or any
+entry prevent reliance on the list.
+
+An explicit listing can establish revocation even on a delta CRL or one limited by reason or distribution
+point. Inferring `good` requires a single complete list covering all reasons. For a named issuing distribution
+point, a URI must match a certificate point without `reasons` or `cRLIssuer`. With no named point on the CRL,
+the certificate must either omit CRL distribution points or have an unrestricted direct point. The displayed
+`crl_dps` URLs omit those restrictions. The checker reads the certificate DER and never combines partitions.
+Partial lists alone give `unknown` in the absence of a confirmed revocation.
 
 **An OCSP response covers it** (RFC 6960) when its status is `successful`, OpenSSL's `OCSP_basic_verify` accepts
 its signature (by the issuer itself, or by a responder certificate the issuer delegated with id-kp-OCSPSigning;
 the responder certificate is judged at producedAt) and it holds a SingleResponse for the certificate's CertID
-built with SHA-1 or SHA-256. An `unknown` answer does not cover it.
+built with SHA-1, SHA-256, SHA-384 or SHA-512. An `unknown` answer does not cover it. A decoded response for other CertIDs
+is irrelevant. If OpenSSL reads a successful response but the signed data cannot be decoded, that uncertainty
+blocks `good`. Failure to display an embedded certificate leaves the signed statuses available for verification.
 
-**Freshness and dates**, for each covering CRL or OCSP answer, at the validation instant *at*:
+**Freshness and dates.** Check every matching entry at the validation instant *at*. Reject thisUpdate or
+OCSP producedAt more than five minutes ahead of the clock, nextUpdate or producedAt before thisUpdate,
+and revocation dates after thisUpdate. Without nextUpdate, thisUpdate must be at most 24 hours before *at*.
+If thisUpdate or producedAt is after notAfter, only an authenticated permanent revocation effective by *at*
+counts. A post-expiry `certificateHold` cannot establish revocation. A hold on a list that had expired by *at*
+still counts, since nothing in it shows that the hold was lifted. `removeFromCRL` establishes neither status.
+The table assumes these checks passed and that any inference of `good` has full coverage.
 
 | Situation | Result |
 | --- | --- |
 | Listed as revoked with revocationDate ≤ *at* (reason other than removeFromCRL) | `revoked`, with reason and date |
 | Listed as revoked with revocationDate > *at* | `good` at that date, with the note "revoked on …, after the date checked" |
-| Not listed; thisUpdate ≤ *at* ≤ nextUpdate (or nextUpdate absent) | `good` |
+| Not listed; thisUpdate ≤ *at* ≤ nextUpdate (or nextUpdate absent within the 24-hour limit) | `good` |
 | Not listed; thisUpdate > *at* (issued after the date checked) | `good`, with the note "issued after the date checked … lists no revocation" |
 | Not listed; nextUpdate < *at* and issued before *at* | stale: not used (reason recorded) |
 | Nothing usable | `unknown`, with every reason (`REVOCATION_UNKNOWN` for the target only) |
 
-A revoked answer from any source wins over a good one. The second-to-last rule is a deliberate choice: a list
-issued after the date checked that does not list the certificate is taken as evidence it was not revoked at that
-date (a revocation cannot be back-dated to before a list that omits it without the CA publishing contradictory
-lists). An opposing expert may argue otherwise; the note makes the basis visible.
+A confirmed revocation at or before *at* takes precedence. An unusable listing or contradictory
+OCSP statuses including a revocation rule out `good`. The report retains all later revocation notes and gives
+priority to keyCompromise, cACompromise, aACompromise and unspecified. A covering list issued after *at*
+provides retrospective evidence. An opposing expert may dispute that inference, so the note records the date.
 
 **OpenSSL's CRL flags.** `CRL_CHECK` is set when a CRL by the target's issuer is supplied, plus `CRL_CHECK_ALL`
 when every certificate of the path below the anchor has a CRL by its issuer; otherwise OpenSSL's CRL checking is
@@ -423,12 +439,16 @@ TSTInfo is read with a bounds-checked DER walk that accepts fractional seconds i
 strict decoders reject them). Verification, each step reported separately (`verify_timestamp_token()`):
 
 1. A TimeStampResp must have status `granted` or `grantedWithMods` (a bare token has none).
-2. The CMS signature over TSTInfo verifies (`PKCS7_verify` with `PKCS7_NOVERIFY`: signature only, chain checked in
-   step 4), and the signed content is the token's own TSTInfo.
+2. Select the signer by X.509 issuer name and serial or by SKI, first in the token and then in the run's pool.
+   Verify the CMS signature with that certificate alone (`CMS_NOINTERN` and `CMS_NOVERIFY`, with the chain
+   checked in step 4). The signed content must equal the token's own TSTInfo. If present, `TSTInfo.tsa` must
+   match the signer's subject or a subjectAltName (RFC 3161 §2.4.2). Directory names use X.509 comparison,
+   DNS names ignore ASCII case, and other supported names require the same type and value. The finding
+   names the selected signer even when its certificate came from the run's pool.
 3. The ESS signingCertificate (SHA-1 certHash) or signingCertificateV2 (default SHA-256, or the algorithm given)
-   names the signer certificate: its hash over the certificate's DER equals certHash. The signer is found by
-   issuer + serial or by SKI, among the token's certificates and then the run's pool.
-4. The TSA certificate's chain is valid **at genTime** for purpose `timestamping` (OpenSSL's
+   names the signer certificate when its hash over the certificate's DER equals certHash.
+4. No certificate of the TSA chain was revoked after genTime for possible key compromise or without a stated
+   reason (RFC 3161 §4). The chain is valid **at genTime** for purpose `timestamping` (OpenSSL's
    `X509_PURPOSE_TIMESTAMP_SIGN`), through the same `validate_chain()` with the run's anchors, CRLs and OCSP.
 5. genTime is inside the TSA certificate's validity period.
 6. The messageImprint is compared with the evidence file **of the same stem** in the run, paired the way keys

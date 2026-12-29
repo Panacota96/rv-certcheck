@@ -357,6 +357,32 @@ fn revocation_after_the_date_is_good_at_that_date_and_says_so() {
 }
 
 #[test]
+fn timestamp_uses_the_selected_embedded_signer() {
+    use openssl::{pkey::PKey, x509::X509};
+    let token = read(fx("data.tsr"));
+    let info = parse_any(&token, None).unwrap().timestamp.unwrap();
+    let signer = X509::from_der(&info.certificates[0].der).unwrap();
+    let key = PKey::generate_ed25519().unwrap();
+    let mut extra = X509::builder().unwrap();
+    extra.set_issuer_name(signer.issuer_name()).unwrap();
+    extra.set_subject_name(signer.subject_name()).unwrap();
+    extra.set_serial_number(signer.serial_number()).unwrap();
+    extra.set_not_before(signer.not_before()).unwrap();
+    extra.set_not_after(signer.not_after()).unwrap();
+    extra.set_pubkey(&key).unwrap();
+    extra
+        .sign(&key, openssl::hash::MessageDigest::null())
+        .unwrap();
+    let req = ChainRequest {
+        untrusted_der: &[extra.build().to_der().unwrap(), der("intermediate.crt")],
+        anchors: &root_anchor(),
+        ..Default::default()
+    };
+    let v = verify_timestamp_token(&token, None, &req, &ValidationOptions::default()).unwrap();
+    assert!(v.signature_valid);
+}
+
+#[test]
 fn signing_time_uses_the_time_supplied_and_says_so() {
     let untrusted = vec![der("intermediate.crt")];
     let a = root_anchor();

@@ -8,20 +8,21 @@
 //!
 //! Verification steps, each reported separately:
 //! 1. TimeStampResp status is granted / grantedWithMods (a bare token has none);
-//! 2. the CMS SignedData signature over TSTInfo verifies (`PKCS7_verify`, chain not checked here);
-//! 3. the ESS signing-certificate(-v2) attribute names the signer certificate (hash compared);
-//! 4. the TSA certificate's chain is valid at genTime for the purpose timestamping (OpenSSL's
+//! 2. select the TSA certificate by issuer and serial or subject key identifier;
+//! 3. verify the CMS signature with that certificate alone and check any TSTInfo.tsa against it;
+//! 4. the ESS signing-certificate(-v2) attribute names the signer certificate (hash compared);
+//! 5. the TSA certificate's chain is valid at genTime for the purpose timestamping (OpenSSL's
 //!    X509_PURPOSE_TIMESTAMP_SIGN: critical EKU timeStamping only), via [`super::chain::validate_chain`];
-//! 5. genTime is inside the TSA certificate's validity period;
-//! 6. with data (or a caller's [`ImprintCheck`] against a paired evidence file): its digest equals the message
+//! 6. genTime is inside the TSA certificate's validity period;
+//! 7. with data (or a caller's [`ImprintCheck`] against a paired evidence file): its digest equals the message
 //!    imprint. Without it the token is valid but not linked to any file (`imprint_checked=no`).
 use super::parse::cert_info;
 use super::util::*;
 use crate::model::*;
-use openssl::pkcs7::{Pkcs7, Pkcs7Flags};
+use openssl::cms::{CMSOptions, CmsContentInfo};
 use openssl::stack::Stack;
 use openssl::x509::X509;
-use openssl::x509::store::X509StoreBuilder;
+use x509_cert::ext::pkix::{SubjectAltName, name::GeneralName as TsaName};
 
 const OID_ESS_SIGNING_CERT: &str = "1.2.840.113549.1.9.16.2.12";
 const OID_ESS_SIGNING_CERT_V2: &str = "1.2.840.113549.1.9.16.2.47";
@@ -44,8 +45,8 @@ fn pki_status(n: i64) -> String {
 /// What the SignerInfo says about its signer and its ESS attribute.
 #[derive(Default)]
 struct SignerFacts {
-    /// (issuer as text, serial hex) or SKI hex.
-    issuer_serial: Option<(String, String)>,
+    /// Match the X.509 name itself. Display strings can lose RDN boundaries.
+    issuer_serial: Option<(openssl::x509::X509Name, String)>,
     ski_hex: Option<String>,
     /// (hash algorithm OID, hash) from signingCertificate(V2).
     ess: Option<(String, Vec<u8>)>,
@@ -73,12 +74,12 @@ fn signer_facts(token: &[u8]) -> (Vec<Vec<u8>>, SignerFacts) {
     };
     match &si.sid {
         cms::signed_data::SignerIdentifier::IssuerAndSerialNumber(is) => {
-            let issuer = is
+            f.issuer_serial = is
                 .issuer
                 .to_der()
-                .map(|d| name_der_string(&d))
-                .unwrap_or_default();
-            f.issuer_serial = Some((issuer, int_hex(is.serial_number.as_bytes())));
+                .ok()
+                .and_then(|d| openssl::x509::X509Name::from_der(&d).ok())
+                .map(|issuer| (issuer, int_hex(is.serial_number.as_bytes())));
         }
         cms::signed_data::SignerIdentifier::SubjectKeyIdentifier(k) => {
             f.ski_hex = Some(hex(k.0.as_bytes()));
@@ -100,6 +101,9 @@ fn signer_facts(token: &[u8]) -> (Vec<Vec<u8>>, SignerFacts) {
             let (outer, _) = tlv(&val)?;
             let (list, _) = tlv(outer.content)?;
             let (first, _) = tlv(list.content)?;
+            if outer.tag != 0x30 || list.tag != 0x30 || first.tag != 0x30 {
+                return None;
+            }
             let fields = children(first.content);
             let mut alg = if v2 {
                 OID_SHA256.to_string()
@@ -109,6 +113,9 @@ fn signer_facts(token: &[u8]) -> (Vec<Vec<u8>>, SignerFacts) {
             let mut i = 0;
             if fields.first()?.tag == 0x30 {
                 let (o, _) = tlv(fields[0].content)?;
+                if !v2 || o.tag != 0x06 {
+                    return None;
+                }
                 alg = oid_text(o.content)?;
                 i = 1;
             }
@@ -126,12 +133,15 @@ fn signer_facts(token: &[u8]) -> (Vec<Vec<u8>>, SignerFacts) {
 /// Index of the signer among `certs`.
 fn signer_index(certs: &[CertInfo], f: &SignerFacts) -> Option<usize> {
     certs.iter().position(|c| {
-        f.issuer_serial
+        f.issuer_serial.as_ref().is_some_and(|(i, s)| {
+            &c.serial_hex == s
+                && X509::from_der(&c.der)
+                    .and_then(|cert| cert.issuer_name().try_cmp(i))
+                    .is_ok_and(|cmp| cmp.is_eq())
+        }) || f
+            .ski_hex
             .as_ref()
-            .is_some_and(|(i, s)| &c.issuer == i && &c.serial_hex == s)
-            || f.ski_hex
-                .as_ref()
-                .is_some_and(|k| c.ski_hex.as_ref() == Some(k))
+            .is_some_and(|k| c.ski_hex.as_ref() == Some(k))
     })
 }
 
@@ -203,7 +213,7 @@ fn fill_tst_info(der: &[u8], info: &mut TimestampInfo) -> CertResult<()> {
     if f[3].tag != 0x02 {
         return Err(bad("bad serialNumber"));
     }
-    info.serial_hex = int_hex(f[3].content);
+    info.serial_hex = token_int_hex(f[3].content);
     if f[4].tag != 0x18 {
         return Err(bad("bad genTime"));
     }
@@ -228,7 +238,7 @@ fn fill_tst_info(der: &[u8], info: &mut TimestampInfo) -> CertResult<()> {
                 info.accuracy = Some(parts.join(" "));
             }
             0x01 => info.ordering = t.content.first().is_some_and(|b| *b != 0),
-            0x02 => info.nonce_hex = Some(int_hex(t.content)),
+            0x02 => info.nonce_hex = Some(token_int_hex(t.content)),
             0xa0 => {
                 info.tsa_name = tlv(t.content).map(|(g, _)| match g.tag {
                     0xa4 => format!("DirName:{}", name_der_string(g.content)),
@@ -242,6 +252,48 @@ fn fill_tst_info(der: &[u8], info: &mut TimestampInfo) -> CertResult<()> {
         }
     }
     Ok(())
+}
+
+/// RFC 3161 section 2.4.2. Compare GeneralName values with their tags intact.
+/// Directory names use the same X.509 comparison as the signer identifier.
+fn tsa_matches(tst: &[u8], signer: &CertInfo) -> bool {
+    use der::{Decode, Encode};
+    use openssl::x509::X509Name;
+    let Some((seq, [])) = tlv(tst) else {
+        return false;
+    };
+    let fields = children(seq.content);
+    if fields.iter().map(|t| t.raw.len()).sum::<usize>() != seq.content.len() {
+        return false;
+    }
+    let mut names = fields.iter().skip(5).filter(|t| t.tag == 0xa0);
+    let Some(name) = names.next() else {
+        return true;
+    };
+    if names.next().is_some() {
+        return false;
+    }
+    let (Ok(name), Ok(cert)) = (
+        TsaName::from_der(name.content),
+        x509_cert::Certificate::from_der(&signer.der),
+    ) else {
+        return false;
+    };
+    let matches = |candidate: &TsaName| match (&name, candidate) {
+        (TsaName::DirectoryName(a), TsaName::DirectoryName(b)) => {
+            let decode = |n: &x509_cert::name::Name| X509Name::from_der(&n.to_der().ok()?).ok();
+            decode(a)
+                .zip(decode(b))
+                .is_some_and(|(a, b)| a.try_cmp(&b).is_ok_and(|cmp| cmp.is_eq()))
+        }
+        (TsaName::DnsName(a), TsaName::DnsName(b)) => a.as_str().eq_ignore_ascii_case(b.as_str()),
+        _ => name == *candidate,
+    };
+    let tbs = cert.tbs_certificate;
+    matches(&TsaName::DirectoryName(tbs.subject.clone()))
+        || tbs
+            .get::<SubjectAltName>()
+            .is_ok_and(|san| san.is_some_and(|(_, names)| names.0.iter().any(matches)))
 }
 
 pub fn verify_timestamp_token(
@@ -285,35 +337,9 @@ pub fn verify_timestamp_token_checked(
     {
         problems.push(format!("the TSA did not grant the request (status {s})"));
     }
+    let mut tsa = None;
     if let Some(tok) = &tok {
-        // 2. CMS signature (signer found among the embedded and the run's certificates).
-        let p7 = Pkcs7::from_der(tok).map_err(|e| parse_err("timestamp token", e))?;
-        let mut extra = Stack::new().map_err(|e| crypto_err("stack", e))?;
-        for d in req.untrusted_der {
-            if let Ok(x) = X509::from_der(d) {
-                let _ = extra.push(x);
-            }
-        }
-        let store = X509StoreBuilder::new()
-            .map_err(|e| crypto_err("store", e))?
-            .build();
-        let mut content = vec![];
-        v.signature_valid = p7
-            .verify(
-                &extra,
-                &store,
-                None,
-                Some(&mut content),
-                Pkcs7Flags::NOVERIFY,
-            )
-            .is_ok();
-        if !v.signature_valid {
-            problems.push("the CMS signature over TSTInfo does not verify".into());
-        } else if Some(&content[..]) != signed_data_econtent(tok) {
-            v.signature_valid = false;
-            problems.push("the signed content is not the token's TSTInfo".into());
-        }
-        // 3. ESS signing certificate.
+        // 2. The signer certificate: embedded, else among the run's certificates.
         let (_, facts) = signer_facts(tok);
         let signer = info
             .certificates
@@ -335,6 +361,38 @@ pub fn verify_timestamp_token_checked(
                 found
             }
         };
+        // 3. Verify TSTInfo with the selected TSA certificate only.
+        let mut only = Stack::new().map_err(|e| crypto_err("stack", e))?;
+        if let Some(c) = &signer {
+            tsa = Some(c.subject.clone());
+            if !signed_data_econtent(tok).is_some_and(|tst| tsa_matches(tst, c)) {
+                problems.push(
+                    "TSTInfo.tsa does not match the signer subject or a subjectAltName".into(),
+                );
+            }
+            let x = X509::from_der(&c.der).map_err(|e| parse_err("TSA certificate", e))?;
+            only.push(x).map_err(|e| crypto_err("stack", e))?;
+        }
+        let mut content = vec![];
+        v.signature_valid = signer.is_some()
+            && CmsContentInfo::from_der(tok)
+                .and_then(|mut cms| {
+                    cms.verify(
+                        Some(&only),
+                        None,
+                        None,
+                        Some(&mut content),
+                        CMSOptions::NOVERIFY | CMSOptions::NOINTERN | CMSOptions::BINARY,
+                    )
+                })
+                .is_ok();
+        if !v.signature_valid {
+            problems.push("the CMS signature over TSTInfo does not verify".into());
+        } else if Some(&content[..]) != signed_data_econtent(tok) {
+            v.signature_valid = false;
+            problems.push("the signed content is not the token's TSTInfo".into());
+        }
+        // 4. ESS signing certificate.
         match (&signer, &facts.ess) {
             (None, _) => problems.push(
                 "the TSA certificate is not in the token or among the material examined".into(),
@@ -355,7 +413,7 @@ pub fn verify_timestamp_token_checked(
             }
         }
         if let Some(c) = &signer {
-            // 4. TSA chain at genTime, purpose timestamping.
+            // 5. TSA chain at genTime, purpose timestamping.
             let mut untrusted: Vec<Vec<u8>> =
                 info.certificates.iter().map(|c| c.der.clone()).collect();
             untrusted.extend(req.untrusted_der.iter().cloned());
@@ -393,7 +451,19 @@ pub fn verify_timestamp_token_checked(
                     chain.openssl_code
                 ));
             }
-            // 5. genTime inside the TSA certificate's validity.
+            // RFC 3161 section 4: a compromised key can sign any genTime, so its tokens prove nothing.
+            for n in chain.nodes.iter().filter(|n| n.later_compromise) {
+                problems.push(format!(
+                    "{} was revoked after genTime for a reason that may mean its key was compromised: {}",
+                    n.cert.subject,
+                    match (&n.revocation_note, &n.revocation) {
+                        (Some(note), _) => note,
+                        (None, Some(RevocationStatus::Unknown { source })) => source,
+                        _ => "see the revocation evidence",
+                    }
+                ));
+            }
+            // 6. genTime inside the TSA certificate's validity.
             let g = rfc3339_to_epoch(&info.gen_time)?;
             if g < rfc3339_to_epoch(&c.not_before)? || g > rfc3339_to_epoch(&c.not_after)? {
                 problems.push(format!(
@@ -406,7 +476,7 @@ pub fn verify_timestamp_token_checked(
     } else {
         problems.push("the response holds no timestamp token".into());
     }
-    // 6. Message imprint (compared by the caller with the paired file).
+    // 7. Message imprint (compared by the caller with the paired file).
     if let Some(c) = imprint {
         v.imprint_matches = Some(c.matches);
         v.imprint_file = Some(c.file.clone());
@@ -417,17 +487,11 @@ pub fn verify_timestamp_token_checked(
             ));
         }
     }
-    let tsa = info
-        .certificates
-        .first()
-        .map(|c| c.subject.clone())
-        .or_else(|| info.tsa_name.clone())
-        .unwrap_or_else(|| "an unidentified TSA".into());
     if problems.is_empty() {
         v.signals.push(
             Signal::of(codes::TIMESTAMP_TOKEN_VALID)
                 .with("gen_time", &info.gen_time)
-                .with("tsa", tsa)
+                .with("tsa", tsa.unwrap_or_else(|| "an unidentified TSA".into()))
                 .with("policy", &info.policy_oid)
                 .with("hash_algorithm", &info.hash_algorithm)
                 .with(
@@ -453,4 +517,217 @@ pub fn verify_timestamp_token_checked(
         }
     }
     Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::create::{
+        build,
+        derw::*,
+        keys,
+        signer::{SigAlg, Signer},
+    };
+    use crate::utc::UtcTime;
+    use openssl::{pkey::PKey, rsa::Rsa, sha::sha256};
+
+    #[test]
+    fn token_names_and_labels_follow_the_selected_signer() {
+        let at = UtcTime::parse_rfc3339("2024-01-02T00:00:00Z").unwrap();
+        let ca = Signer::Soft(PKey::generate_ed25519().unwrap());
+        let signer = Signer::Soft(PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap());
+        let ski = keys::key_id(&signer.spki().unwrap()).unwrap();
+        let cn = |value: &str| name(&[("CN".into(), value.into())]).unwrap();
+        let issuer = cn("Root");
+        let subject = cn("Selected TSA");
+        let dns = implicit_prim(2, b"tsa.example");
+        let directory = explicit(4, &cn("Alternative"));
+        let issue = |serial, subject, key: &Signer, extensions| {
+            build::certificate(
+                &build::CertTemplate {
+                    serial: vec![serial],
+                    issuer: issuer.clone(),
+                    subject,
+                    not_before: at.plus_days(-1),
+                    not_after: at.plus_days(1),
+                    extensions,
+                    spki: key.spki().unwrap(),
+                },
+                SigAlg::Ed25519,
+                &ca,
+            )
+            .unwrap()
+        };
+        let root = issue(
+            1,
+            issuer.clone(),
+            &ca,
+            vec![build::ext_basic_constraints(true, None)],
+        );
+        let cert = issue(
+            2,
+            subject.clone(),
+            &signer,
+            vec![
+                build::ext_ski(&ski),
+                build::ext_eku(&["1.3.6.1.5.5.7.3.8"], true),
+                extension("2.5.29.17", false, &seq(&[dns.clone(), directory.clone()])),
+            ],
+        );
+        let anchors = [ResolvedAnchor {
+            spec: "test".into(),
+            certificates: vec![LabeledDer::new("root", root.clone())],
+            ..Default::default()
+        }];
+        let token = |sid, tsa: Option<Vec<u8>>, embed: bool, key: &Signer| {
+            let mut fields = vec![
+                int(1),
+                oid("1.2.3.4"),
+                seq(&[alg_null(OID_SHA256), octet(&sha256(b"data"))]),
+                int(1),
+                gentime(at),
+            ];
+            if let Some(name) = tsa {
+                fields.push(explicit(0, &name));
+            }
+            let tst = seq(&fields);
+            let attr = |id, value| seq(&[oid(id), set_of(&[value])]);
+            let attrs = set_of(&[
+                attr("1.2.840.113549.1.9.3", oid(OID_TST_INFO)),
+                attr("1.2.840.113549.1.9.4", octet(&sha256(&tst))),
+                attr(
+                    OID_ESS_SIGNING_CERT_V2,
+                    seq(&[seq(&[seq(&[octet(&sha256(&cert))])])]),
+                ),
+            ]);
+            let signature = key.sign(SigAlg::RsaSha256, &attrs).unwrap();
+            let si = seq(&[
+                int(if sid { 3 } else { 1 }),
+                if sid {
+                    implicit_prim(0, &ski)
+                } else {
+                    seq(&[issuer.clone(), int(2)])
+                },
+                alg_null(OID_SHA256),
+                implicit_cons(0, content_of(&attrs)),
+                alg_null("1.2.840.113549.1.1.1"),
+                octet(&signature),
+            ]);
+            let mut certs = vec![root.clone()];
+            if embed {
+                certs.push(cert.clone());
+            }
+            let sd = seq(&[
+                int(3),
+                set_of(&[alg_null(OID_SHA256)]),
+                seq(&[oid(OID_TST_INFO), explicit(0, &octet(&tst))]),
+                implicit_cons(0, content_of(&set_of(&certs))),
+                set_of(&[si]),
+            ]);
+            seq(&[oid(OID_SIGNED_DATA), explicit(0, &sd)])
+        };
+        let verify = |der: &[u8], pool: &[Vec<u8>]| {
+            verify_timestamp_token(
+                der,
+                Some(b"data"),
+                &ChainRequest {
+                    anchors: &anchors,
+                    untrusted_der: pool,
+                    ..Default::default()
+                },
+                &ValidationOptions::default(),
+            )
+            .unwrap()
+        };
+        let label = cert_info(&cert).unwrap().subject;
+        let mut pool = [root.clone(), cert.clone()];
+        for ski_sid in [false, true] {
+            for name in [
+                None,
+                Some(explicit(4, &subject)),
+                Some(dns.clone()),
+                Some(directory.clone()),
+            ] {
+                for embed in [false, true] {
+                    let der = token(ski_sid, name.clone(), embed, &signer);
+                    for _ in 0..2 {
+                        let v = verify(&der, if embed { &[] } else { &pool });
+                        assert!(v.signature_valid);
+                        assert_eq!(
+                            v.signals[0].code,
+                            codes::TIMESTAMP_TOKEN_VALID,
+                            "{:?}",
+                            v.signals
+                        );
+                        assert_eq!(v.signals[0].params["tsa"], label);
+                        pool.reverse();
+                    }
+                }
+            }
+            for other in [
+                explicit(4, &issuer),
+                implicit_prim(6, b"tsa.example"),
+                implicit_prim(2, b"elsewhere.example"),
+            ] {
+                let v = verify(&token(ski_sid, Some(other), false, &signer), &pool);
+                assert!(v.signature_valid);
+                assert_eq!(v.signals[0].code, codes::TIMESTAMP_TOKEN_INVALID);
+                assert!(v.signals[0].params["reason"].contains("TSTInfo.tsa"));
+            }
+            // A later revocation of the TSA counts only when it may mean compromise.
+            for (reason, valid) in [(None, false), (Some(1), false), (Some(4), true)] {
+                let later = UtcTime::parse_rfc3339("2024-01-02T06:00:00Z").unwrap();
+                let mut info = gentime(later);
+                if let Some(code) = reason {
+                    info.extend(explicit(0, &enumerated(code)));
+                }
+                let id = seq(&[
+                    alg_null("1.3.14.3.2.26"),
+                    octet(&openssl::sha::sha1(&issuer)),
+                    octet(&keys::key_id(&ca.spki().unwrap()).unwrap()),
+                    int(2),
+                ]);
+                let entry = seq(&[id, implicit_cons(1, &info), gentime(later)]);
+                let tbs = seq(&[explicit(1, &issuer), gentime(later), seq(&[entry])]);
+                let ocsp = |alg, key| {
+                    let basic = build::signed(tbs.clone(), alg, key).unwrap();
+                    LabeledDer::new(
+                        "ocsp",
+                        seq(&[
+                            enumerated(0),
+                            explicit(0, &seq(&[oid("1.3.6.1.5.5.7.48.1.1"), octet(&basic)])),
+                        ]),
+                    )
+                };
+                let genuine = ocsp(SigAlg::Ed25519, &ca);
+                // A forged response beside it must not hide the compromise.
+                let forged = ocsp(SigAlg::RsaSha256, &signer);
+                for ocsp in [vec![genuine.clone()], vec![genuine, forged]] {
+                    let v = verify_timestamp_token(
+                        &token(ski_sid, None, true, &signer),
+                        Some(b"data"),
+                        &ChainRequest {
+                            anchors: &anchors,
+                            ocsp: &ocsp,
+                            ..Default::default()
+                        },
+                        &ValidationOptions::default(),
+                    )
+                    .unwrap();
+                    let expected = if valid {
+                        codes::TIMESTAMP_TOKEN_VALID
+                    } else {
+                        codes::TIMESTAMP_TOKEN_INVALID
+                    };
+                    assert_eq!(v.signals[0].code, expected, "{reason:?} {:?}", v.signals);
+                }
+            }
+            let missing = verify(&token(ski_sid, None, false, &signer), &[]);
+            assert!(!missing.signature_valid);
+            let wrong = Signer::Soft(PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap());
+            let v = verify(&token(ski_sid, None, true, &wrong), &pool);
+            assert!(!v.signature_valid);
+            assert_eq!(v.signals[0].code, codes::TIMESTAMP_TOKEN_INVALID);
+        }
+    }
 }
