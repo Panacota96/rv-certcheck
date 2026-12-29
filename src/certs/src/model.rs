@@ -468,6 +468,12 @@ pub struct RevokedEntry {
     pub revoked_at: String,
     /// RFC 5280 reason name (`keyCompromise`, `cessationOfOperation`, ...) or `unspecified` when absent.
     pub reason: String,
+    /// An explicit zero and an absent reason have the same name.
+    #[serde(skip)]
+    pub reason_stated: bool,
+    /// This entry or an earlier one has certificateIssuer.
+    #[serde(skip)]
+    pub certificate_issuer_seen: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -493,6 +499,8 @@ pub struct OcspSingle {
     pub status: String,
     pub revoked_at: Option<String>,
     pub reason: Option<String>,
+    #[serde(skip)]
+    pub reason_stated: bool,
     pub this_update: String,
     pub next_update: Option<String>,
 }

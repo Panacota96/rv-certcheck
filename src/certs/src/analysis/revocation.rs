@@ -61,11 +61,8 @@ enum Outcome {
 const LISTED: &str = "lists this serial as revoked";
 
 /// Reasons that may mean that the key was compromised before the revocation date.
-fn may_be_compromise(reason: &str) -> bool {
-    matches!(
-        reason,
-        "keyCompromise" | "cACompromise" | "aACompromise" | "unspecified"
-    )
+fn may_be_compromise(reason: &str, stated: bool) -> bool {
+    !stated || matches!(reason, "keyCompromise" | "cACompromise" | "aACompromise")
 }
 
 const DOUBT: Outcome = Outcome::Doubt {
@@ -208,10 +205,10 @@ enum Evidence {
     Ocsp { produced: i64 },
 }
 
-/// Judges one revocation answer at `at`. `revoked` = Some((reason, revoked_at)) when listed as revoked.
+/// Judges one answer at `at`. A listing gives the reason, date and whether the reason was stated.
 fn judge(
     source: RevocationSource,
-    revoked: Option<(String, String)>,
+    revoked: Option<(String, String, bool)>,
     time: &CheckTime,
     evidence: Evidence,
     reasons: &mut Vec<String>,
@@ -234,7 +231,7 @@ fn judge(
     let at_e = time.epoch;
     let revoked_e = revoked
         .as_ref()
-        .map(|(_, date)| rfc3339_to_epoch(date))
+        .map(|(_, date, _)| rfc3339_to_epoch(date))
         .transpose()?;
     // Allow five minutes for clock differences.
     let invalid = if this_e.is_none_or(|t| t > time.now + 300) {
@@ -255,18 +252,18 @@ fn judge(
         .any(|t| t > time.not_after);
     let listed = revoked
         .as_ref()
-        .is_some_and(|(reason, _)| reason != "removeFromCRL");
+        .is_some_and(|(reason, ..)| reason != "removeFromCRL");
     // Kept whatever else makes the evidence unusable, so that no other file can hide it.
     let later_compromise = invalid.is_none()
         && revoked_e.is_some_and(|r| r > at_e)
         && revoked
             .as_ref()
-            .is_some_and(|(reason, _)| may_be_compromise(reason));
+            .is_some_and(|(reason, _, stated)| may_be_compromise(reason, *stated));
     // A permanent listing survives age, expiry and partial scope. None of them can prove Good.
     if invalid.is_none()
         && listed
         && revoked_e.is_some_and(|r| r <= at_e)
-        && let Some((reason, revoked_at)) = revoked.as_ref()
+        && let Some((reason, revoked_at, _)) = revoked.as_ref()
         && (!(expired || stale) || reason != "certificateHold")
     {
         return Ok(Some(Outcome::Revoked {
@@ -290,7 +287,7 @@ fn judge(
     };
     if let Some(why) = unusable {
         reasons.push(format!("{what} {} {why}", source.origin));
-        if let Some((reason, date)) = revoked.as_ref().filter(|_| listed) {
+        if let Some((reason, date, _)) = revoked.as_ref().filter(|_| listed) {
             reasons.push(format!(
                 "{what} {} {LISTED} on {date} ({reason})",
                 source.origin
@@ -301,7 +298,7 @@ fn judge(
             compromise: later_compromise,
         }));
     }
-    if let Some((reason, revoked_at)) = &revoked {
+    if let Some((reason, revoked_at, _)) = &revoked {
         let note = format!(
             "{what} {} lists the certificate as revoked on {revoked_at} ({reason}), after the date checked ({at}): it was not revoked at that date",
             source.origin
@@ -417,7 +414,7 @@ pub(crate) fn check_detailed(
                 let genuine = crl.verify(&issuer_key).unwrap_or(false);
                 let mut seen = std::collections::HashSet::new();
                 for r in entries.filter(|r| r.reason != "removeFromCRL") {
-                    if !seen.insert((r.reason.clone(), r.revoked_at.clone())) {
+                    if !seen.insert((r.reason.clone(), r.revoked_at.clone(), r.reason_stated)) {
                         continue;
                     }
                     reasons.push(format!(
@@ -426,7 +423,9 @@ pub(crate) fn check_detailed(
                     ));
                     outcomes.push(Outcome::Doubt {
                         listed: true,
-                        compromise: genuine && may_be_compromise(&r.reason),
+                        compromise: genuine
+                            && !r.certificate_issuer_seen
+                            && may_be_compromise(&r.reason, r.reason_stated),
                     });
                 }
                 continue;
@@ -451,13 +450,13 @@ pub(crate) fn check_detailed(
             // A serial listed again with the same facts adds nothing but text.
             let mut seen = std::collections::HashSet::new();
             for entry in entries {
-                if !seen.insert((entry.reason.clone(), entry.revoked_at.clone())) {
+                let revoked = (entry.reason, entry.revoked_at, entry.reason_stated);
+                if !seen.insert(revoked.clone()) {
                     continue;
                 }
-                let revoked = Some((entry.reason, entry.revoked_at));
                 outcomes.extend(judge(
                     source.clone(),
-                    revoked,
+                    Some(revoked),
                     &time,
                     Evidence::Crl { restriction },
                     &mut reasons,
@@ -696,7 +695,9 @@ fn ocsp_one(
         };
         answers.extend(judge(
             source,
-            r.reason.zip(r.revoked_at),
+            r.reason
+                .zip(r.revoked_at)
+                .map(|(reason, date)| (reason, date, r.reason_stated)),
             time,
             Evidence::Ocsp { produced },
             reasons,
@@ -1290,6 +1291,34 @@ mod tests {
             both_orders([good, list(-3, -1, &entry(-3, "certificateHold"))], |l| {
                 assert!(matches!(check(l), Revoked { .. }))
             });
+        }
+    }
+
+    #[test]
+    fn rejected_crl_tracks_certificate_issuer_in_entry_order() {
+        let (key, name, cert, at) = issuer();
+        let indirect = idp(implicit_prim(4, &[255]));
+        let issuer = extension("2.5.29.29", true, &seq(&[explicit(4, &name)]));
+        for (position, expected) in [
+            (Some(3), false),
+            (Some(2), false),
+            (Some(4), true),
+            (None, true),
+        ] {
+            let entries: Vec<_> = (2..=4)
+                .map(|serial| {
+                    let mut exts = vec![extension("2.5.29.21", false, &enumerated(1))];
+                    if Some(serial) == position {
+                        exts.push(issuer.clone());
+                    }
+                    seq(&[int(serial), time(at), seq(&exts)])
+                })
+                .collect();
+            let list = crl(&key, &name, at, &entries, from_ref(&indirect));
+            let r = check_detailed(&cert, &cert, &[list], &[], AT).unwrap();
+            assert!(matches!(r.status, Unknown { source } if source.contains("keyCompromise")));
+            assert!(r.listed);
+            assert_eq!(r.compromise, expected, "{position:?}");
         }
     }
 

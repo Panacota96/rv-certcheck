@@ -411,7 +411,7 @@ The table assumes these checks passed and that any inference of `good` has full 
 
 A confirmed revocation at or before *at* takes precedence. An unusable listing or contradictory
 OCSP statuses including a revocation rule out `good`. The report retains all later revocation notes and gives
-priority to keyCompromise, cACompromise, aACompromise and unspecified. A covering list issued after *at*
+priority to keyCompromise, cACompromise, aACompromise and absent or unreadable reasons. A covering list issued after *at*
 provides retrospective evidence. An opposing expert may dispute that inference, so the note records the date.
 
 **OpenSSL's CRL flags.** `CRL_CHECK` is set when a CRL by the target's issuer is supplied, plus `CRL_CHECK_ALL`
@@ -448,8 +448,10 @@ strict decoders reject them). Verification, each step reported separately (`veri
    names the selected signer even when its certificate came from the run's pool.
 3. The ESS signingCertificate (SHA-1 certHash) or signingCertificateV2 (default SHA-256, or the algorithm given)
    names the signer certificate when its hash over the certificate's DER equals certHash.
-4. No certificate of the TSA chain was revoked after genTime for possible key compromise or without a stated
-   reason (RFC 3161 §4), and no list signed by its issuer says so at any date, even if the list is unusable. The chain is valid **at genTime** for purpose `timestamping` (OpenSSL's
+4. No certificate of the TSA chain was revoked after genTime for possible key compromise or with an absent
+   or unreadable reason (RFC 3161 §4). An explicit `unspecified` (0) leaves earlier tokens valid.
+   Even an unusable list signed by the issuer counts at any date for entries before the first `certificateIssuer`.
+   The chain is valid **at genTime** for purpose `timestamping` (OpenSSL's
    `X509_PURPOSE_TIMESTAMP_SIGN`), through the same `validate_chain()` with the run's anchors, CRLs and OCSP.
 5. genTime is inside the TSA certificate's validity period.
 6. The messageImprint is compared with the evidence file **of the same stem** in the run, paired the way keys

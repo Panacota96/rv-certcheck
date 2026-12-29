@@ -680,12 +680,36 @@ mod tests {
                 assert!(v.signals[0].params["reason"].contains("TSTInfo.tsa"));
             }
             // A later revocation of the TSA counts only when it may mean compromise.
-            for (reason, valid) in [(None, false), (Some(1), false), (Some(4), true)] {
+            for (reason, valid) in [
+                (None, false),
+                (Some(0), true),
+                (Some(1), false),
+                (Some(4), true),
+                (Some(11), false),
+            ] {
                 let later = UtcTime::parse_rfc3339("2024-01-02T06:00:00Z").unwrap();
                 let mut info = gentime(later);
+                let mut revoked = vec![int(2), time(later)];
                 if let Some(code) = reason {
                     info.extend(explicit(0, &enumerated(code)));
+                    revoked.push(seq(&[extension("2.5.29.21", false, &enumerated(code))]));
                 }
+                let alg = SigAlg::Ed25519;
+                let list = |date, entries: &[Vec<u8>]| {
+                    let mut fields = vec![
+                        int(1),
+                        alg.alg_id(),
+                        issuer.clone(),
+                        time(date),
+                        time(at.plus_days(1)),
+                    ];
+                    if !entries.is_empty() {
+                        fields.push(seq(entries));
+                    }
+                    LabeledDer::new("crl", build::signed(seq(&fields), alg, &ca).unwrap())
+                };
+                // OpenSSL needs a current list at genTime as well.
+                let crls = vec![list(at, &[]), list(later, &[seq(&revoked)])];
                 let id = seq(&[
                     alg_null("1.3.14.3.2.26"),
                     octet(&openssl::sha::sha1(&issuer)),
@@ -707,12 +731,17 @@ mod tests {
                 let genuine = ocsp(SigAlg::Ed25519, &ca);
                 // A forged response beside it must not hide the compromise.
                 let forged = ocsp(SigAlg::RsaSha256, &signer);
-                for ocsp in [vec![genuine.clone()], vec![genuine, forged]] {
+                for (crls, ocsp) in [
+                    (crls, vec![]),
+                    (vec![], vec![genuine.clone()]),
+                    (vec![], vec![genuine, forged]),
+                ] {
                     let v = verify_timestamp_token(
                         &token(ski_sid, None, true, &signer),
                         Some(b"data"),
                         &ChainRequest {
                             anchors: &anchors,
+                            crls: &crls,
                             ocsp: &ocsp,
                             ..Default::default()
                         },
@@ -724,6 +753,12 @@ mod tests {
                     } else {
                         codes::TIMESTAMP_TOKEN_INVALID
                     };
+                    assert_eq!(
+                        compromised(v.signer_chain.as_ref().unwrap()).count(),
+                        usize::from(!valid),
+                        "{reason:?} {:?}",
+                        v.signals
+                    );
                     assert_eq!(v.signals[0].code, expected, "{reason:?} {:?}", v.signals);
                 }
             }

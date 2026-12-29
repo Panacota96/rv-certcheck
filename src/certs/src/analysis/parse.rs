@@ -635,14 +635,20 @@ pub fn crl_info(der: &[u8]) -> CertResult<CrlInfo> {
             info.aki_hex = a.key_identifier.as_ref().map(|k| hex(k.0));
         }
     }
+    // certificateIssuer also applies to following entries (RFC 5280 5.3.3).
+    let mut certificate_issuer_seen = false;
     for r in xp.iter_revoked_certificates() {
+        certificate_issuer_seen |= r
+            .extensions()
+            .iter()
+            .any(|e| e.oid.to_id_string() == "2.5.29.29");
+        let reason = r.reason_code().map(|(_, c)| c.0);
         info.revoked.push(RevokedEntry {
             serial_hex: int_hex(r.raw_serial()),
             revoked_at: epoch_to_rfc3339(r.revocation_date.timestamp()),
-            reason: r
-                .reason_code()
-                .map(|(_, c)| reason_name(c.0))
-                .unwrap_or_else(|| "unspecified".into()),
+            reason: reason_name(reason.unwrap_or(0)),
+            reason_stated: matches!(reason, Some(0..=6 | 8..=10)),
+            certificate_issuer_seen,
         });
     }
     info.der = der;
@@ -708,11 +714,55 @@ pub fn ocsp_info(der: &[u8]) -> CertResult<OcspInfo> {
 // OpenSSL verifies the original BasicOCSPResponse, including delegated responder selection.
 #[derive(der::Sequence)]
 struct BasicResponse<'a> {
-    tbs_response_data: x509_ocsp::ResponseData,
+    tbs_response_data: ResponseData,
     signature_algorithm: spki::AlgorithmIdentifierOwned,
     signature: der::asn1::BitStringRef<'a>,
     #[asn1(context_specific = "0", optional = "true", tag_mode = "EXPLICIT")]
     certs: Option<Vec<der::AnyRef<'a>>>,
+}
+
+// Decode revocationReason separately. An unreadable reason must not hide a revocation.
+#[derive(der::Sequence)]
+struct ResponseData {
+    #[asn1(
+        context_specific = "0",
+        default = "Default::default",
+        tag_mode = "EXPLICIT"
+    )]
+    version: x509_ocsp::Version,
+    responder_id: x509_ocsp::ResponderId,
+    produced_at: x509_ocsp::OcspGeneralizedTime,
+    responses: Vec<SingleResponse>,
+    #[asn1(context_specific = "1", optional = "true", tag_mode = "EXPLICIT")]
+    response_extensions: Option<x509_cert::ext::Extensions>,
+}
+
+#[derive(der::Sequence)]
+struct SingleResponse {
+    cert_id: x509_ocsp::CertId,
+    cert_status: CertStatus,
+    this_update: x509_ocsp::OcspGeneralizedTime,
+    #[asn1(context_specific = "0", optional = "true", tag_mode = "EXPLICIT")]
+    next_update: Option<x509_ocsp::OcspGeneralizedTime>,
+    #[asn1(context_specific = "1", optional = "true", tag_mode = "EXPLICIT")]
+    single_extensions: Option<x509_cert::ext::Extensions>,
+}
+
+#[derive(der::Choice)]
+enum CertStatus {
+    #[asn1(context_specific = "0", tag_mode = "IMPLICIT")]
+    Good(der::asn1::Null),
+    #[asn1(context_specific = "1", tag_mode = "IMPLICIT", constructed = "true")]
+    Revoked(RevokedInfo),
+    #[asn1(context_specific = "2", tag_mode = "IMPLICIT")]
+    Unknown(der::asn1::Null),
+}
+
+#[derive(der::Sequence)]
+struct RevokedInfo {
+    revocation_time: x509_ocsp::OcspGeneralizedTime,
+    #[asn1(context_specific = "0", optional = "true", tag_mode = "EXPLICIT")]
+    revocation_reason: Option<der::asn1::Any>,
 }
 
 pub(super) fn ocsp_info_matching(
@@ -748,24 +798,25 @@ pub(super) fn ocsp_info_matching(
         });
         for s in rd.responses.iter().filter(|s| matches(&s.cert_id)) {
             let (status, revoked_at, reason) = match &s.cert_status {
-                x509_ocsp::CertStatus::Good(_) => ("good", None, None),
-                x509_ocsp::CertStatus::Revoked(r) => (
+                CertStatus::Good(_) => ("good", None, None),
+                CertStatus::Revoked(r) => (
                     "revoked",
                     Some(epoch_to_rfc3339(gt_epoch(&r.revocation_time))),
-                    Some(
-                        r.revocation_reason
-                            .map(|c| reason_name(c as u8))
-                            .unwrap_or_else(|| "unspecified".into()),
-                    ),
+                    r.revocation_reason
+                        .as_ref()
+                        .and_then(|v| v.decode_as::<x509_cert::ext::pkix::CrlReason>().ok()),
                 ),
-                x509_ocsp::CertStatus::Unknown(_) => ("unknown", None, None),
+                CertStatus::Unknown(_) => ("unknown", None, None),
             };
             info.responses.push(OcspSingle {
                 serial_hex: int_hex(s.cert_id.serial_number.as_bytes()),
                 issuer_key_hash_hex: hex(s.cert_id.issuer_key_hash.as_bytes()),
                 status: status.into(),
+                reason: revoked_at
+                    .as_ref()
+                    .map(|_| reason_name(reason.map_or(0, |c| c as u8))),
+                reason_stated: reason.is_some(),
                 revoked_at,
-                reason,
                 this_update: epoch_to_rfc3339(gt_epoch(&s.this_update)),
                 next_update: s
                     .next_update
