@@ -938,6 +938,13 @@ pub struct ChainNode {
     /// 2026-07-01, after the date checked" or "CRL issued after the date checked".
     #[serde(default)]
     pub revocation_note: Option<String>,
+    /// The issuer lists it for a reason that may mean compromise, although `revocation` is not `Revoked`. Not
+    /// serialized: the note or the source says it. A timestamp cannot be relied on when its TSA has this.
+    #[serde(skip)]
+    pub compromise: bool,
+    /// Some evidence names it as revoked, although `revocation` is not `Revoked`. Not serialized.
+    #[serde(skip)]
+    pub listed: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -58,6 +58,7 @@ pub fn asn1_rfc3339(t: &Asn1TimeRef) -> CertResult<String> {
 
 /// OpenSSL's printed time (`Feb  1 00:00:00 2026 GMT`, the only accessor of an ASN1_GENERALIZEDTIME in the
 /// `openssl` crate) → RFC 3339.
+#[cfg(test)]
 pub fn printed_time_to_rfc3339(s: &str) -> Option<String> {
     let norm = s.split_whitespace().collect::<Vec<_>>().join(" ");
     let norm = norm.trim_end_matches(" GMT");
@@ -126,15 +127,20 @@ pub fn oid_short_name(oid: &str) -> String {
         .unwrap_or_else(|| oid.to_string())
 }
 
+/// Keep the token's own serial and nonce in their original display format.
+pub fn token_int_hex(bytes: &[u8]) -> String {
+    let h = int_hex(bytes);
+    let t = h.trim_start_matches('0');
+    if t.is_empty() { "0".into() } else { t.into() }
+}
+
 /// Lowercase hex of a big-endian unsigned integer without leading zero bytes (the model's serial format).
 pub fn int_hex(bytes: &[u8]) -> String {
     let mut b = bytes;
     while b.len() > 1 && b[0] == 0 {
         b = &b[1..];
     }
-    let h = hex(b);
-    let t = h.trim_start_matches('0');
-    if t.is_empty() { "0".into() } else { t.into() }
+    if b.is_empty() { "00".into() } else { hex(b) }
 }
 
 // ------------------------------------------------------------------------------------------------ DER walker
@@ -394,7 +400,9 @@ mod tests {
         assert!(generalized_time(b"2026").is_none());
         assert!(generalized_time(b"20261340182422Z").is_none());
         assert_eq!(int_hex(&[0, 0x20, 0x01]), "2001");
-        assert_eq!(int_hex(&[0]), "0");
+        assert_eq!(int_hex(&[0]), "00");
+        assert_eq!(int_hex(&[]), "00");
+        assert_eq!(int_hex(&[0, 0x0a, 0x1b]), "0a1b");
         assert_eq!(
             printed_time_to_rfc3339("Feb  1 00:00:00 2026 GMT").unwrap(),
             "2026-02-01T00:00:00Z"
