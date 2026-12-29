@@ -511,14 +511,14 @@ pub fn verify_timestamp_token_checked(
 
 /// Every certificate of the TSA chain that may have been compromised, the CAs included.
 fn compromised(chain: &ChainVerdict) -> impl Iterator<Item = String> {
-    chain.nodes.iter().filter(|n| n.later_compromise).map(|n| {
+    chain.nodes.iter().filter(|n| n.compromise).map(|n| {
         let evidence = match (&n.revocation_note, &n.revocation) {
             (Some(note), _) => note.as_str(),
             (None, Some(RevocationStatus::Unknown { source })) => source.as_str(),
             _ => "see the revocation evidence",
         };
         format!(
-            "{} was revoked after genTime for a reason that may mean its key was compromised: {evidence}",
+            "{} is listed as revoked for a reason that may mean its key was compromised: {evidence}",
             n.cert.subject
         )
     })
@@ -730,7 +730,7 @@ mod tests {
             let v = verify(&token(ski_sid, None, true, &signer), &[]);
             let mut chain = v.signer_chain.unwrap();
             assert_eq!(compromised(&chain).count(), 0);
-            chain.nodes.last_mut().unwrap().later_compromise = true;
+            chain.nodes.last_mut().unwrap().compromise = true;
             assert_eq!(chain.nodes.len(), 2);
             assert_eq!(compromised(&chain).count(), 1);
             let missing = verify(&token(ski_sid, None, false, &signer), &[]);

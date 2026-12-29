@@ -180,7 +180,7 @@
     },
     "REVOCATION_UNKNOWN": {
       "title": "Estado de revocación desconocido",
-      "shows": "No se disponía de ninguna CRL ni respuesta OCSP que cubra %{subject} en la fecha verificada (%{source}); no se pudo determinar si está revocado.",
+      "shows": "Con las CRL y respuestas OCSP disponibles no se pudo determinar si %{subject} estaba revocado en la fecha verificada (%{source}).",
       "does_not_prove": "Que el certificado esté revocado ni que no lo esté; aporte la CRL de la autoridad o una respuesta OCSP (--crl, --ocsp) para decidirlo."
     },
     "CERT_PURPOSE_MISMATCH": {

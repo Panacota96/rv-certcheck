@@ -172,7 +172,7 @@ out.
 | Chain does not reach a trusted anchor | No path to the chosen roots could be completed | That the certificate is false: the right root or an intermediate may simply be missing |
 | Expired at the date checked | The card's end date is before the instant checked | That an older signature made with it is invalid |
 | Revoked | A list or answer covering the certificate cancels it, from a stated date | That the holder did anything wrong, or that earlier signatures are invalid |
-| Revocation unknown | No list covering it was available | Revoked, or not revoked |
+| Revocation unknown | The evidence available did not settle it | Revoked, or not revoked |
 | Timestamp token valid | The TSA sealed this fingerprint at this time, with a chain valid then | Who made the data, or that it is true |
 | Rakvor internal certificate | Issued by Rakvor's internal PKI | Any legal presumption |
 | No finding | None of the checks of [reports.md](reports.md) fired | That the material is genuine or unaltered before it was received |
@@ -407,7 +407,7 @@ The table assumes these checks passed and that any inference of `good` has full 
 | Not listed; thisUpdate ≤ *at* ≤ nextUpdate (or nextUpdate absent within the 24-hour limit) | `good` |
 | Not listed; thisUpdate > *at* (issued after the date checked) | `good`, with the note "issued after the date checked … lists no revocation" |
 | Not listed; nextUpdate < *at* and issued before *at* | stale: not used (reason recorded) |
-| Nothing usable | `unknown`, with every reason (`REVOCATION_UNKNOWN` for the target only) |
+| Nothing usable | `unknown`, with every reason (`REVOCATION_UNKNOWN` for the target, and for a CA that some evidence names as revoked) |
 
 A confirmed revocation at or before *at* takes precedence. An unusable listing or contradictory
 OCSP statuses including a revocation rule out `good`. The report retains all later revocation notes and gives
@@ -449,7 +449,7 @@ strict decoders reject them). Verification, each step reported separately (`veri
 3. The ESS signingCertificate (SHA-1 certHash) or signingCertificateV2 (default SHA-256, or the algorithm given)
    names the signer certificate when its hash over the certificate's DER equals certHash.
 4. No certificate of the TSA chain was revoked after genTime for possible key compromise or without a stated
-   reason (RFC 3161 §4). The chain is valid **at genTime** for purpose `timestamping` (OpenSSL's
+   reason (RFC 3161 §4), and no list signed by its issuer says so at any date, even if the list is unusable. The chain is valid **at genTime** for purpose `timestamping` (OpenSSL's
    `X509_PURPOSE_TIMESTAMP_SIGN`), through the same `validate_chain()` with the run's anchors, CRLs and OCSP.
 5. genTime is inside the TSA certificate's validity period.
 6. The messageImprint is compared with the evidence file **of the same stem** in the run, paired the way keys

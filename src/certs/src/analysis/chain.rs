@@ -38,7 +38,7 @@
 //! or anyExtendedKeyUsage, and key usage absent or with digitalSignature / nonRepudiation), Rakvor internal
 //! certificates (the bundled Rakvor root or the Rakvor policy OID arc) and trust-list membership.
 use super::parse::{cert_info, cert_signals};
-use super::revocation::{LISTED, check_detailed};
+use super::revocation::check_detailed;
 use super::util::*;
 use crate::model::*;
 use openssl::stack::Stack;
@@ -192,7 +192,8 @@ pub fn validate_chain(req: &ChainRequest, opts: &ValidationOptions) -> CertResul
             revocation: None,
             trust_list: None,
             revocation_note: None,
-            later_compromise: false,
+            compromise: false,
+            listed: false,
         });
     }
     if nodes.is_empty() {
@@ -214,7 +215,8 @@ pub fn validate_chain(req: &ChainRequest, opts: &ValidationOptions) -> CertResul
             Some(issuer) => {
                 let r = check_detailed(&nodes[i].cert.der, &issuer.cert.der, &crls, &ocsp, &at)?;
                 nodes[i].revocation_note = r.note;
-                nodes[i].later_compromise = r.later_compromise;
+                nodes[i].compromise = r.compromise;
+                nodes[i].listed = r.listed;
                 r.status
             }
             None if nodes[i].cert.self_signed => continue,
@@ -320,7 +322,8 @@ pub fn validate_chain(req: &ChainRequest, opts: &ValidationOptions) -> CertResul
         signals.push(sig.with("depth", e.depth.to_string()));
     }
 
-    // Revocation signals: CERT_REVOKED at any depth, REVOCATION_UNKNOWN for the target only.
+    // Revocation signals: CERT_REVOKED at any depth, REVOCATION_UNKNOWN for the target
+    // and for any CA that some evidence names as revoked.
     for n in &nodes {
         match &n.revocation {
             Some(RevocationStatus::Revoked {
@@ -339,16 +342,11 @@ pub fn validate_chain(req: &ChainRequest, opts: &ValidationOptions) -> CertResul
                         .with("depth", n.depth.to_string()),
                 );
             }
-            // Above the target, only when some list or answer names the certificate.
-            Some(RevocationStatus::Unknown { source })
-                if n.depth == 0 || source.contains(LISTED) =>
-            {
-                signals.push(
-                    Signal::of(codes::REVOCATION_UNKNOWN)
-                        .with("subject", &n.cert.subject)
-                        .with("source", source),
-                )
-            }
+            Some(RevocationStatus::Unknown { source }) if n.depth == 0 || n.listed => signals.push(
+                Signal::of(codes::REVOCATION_UNKNOWN)
+                    .with("subject", &n.cert.subject)
+                    .with("source", source),
+            ),
             _ => {}
         }
     }

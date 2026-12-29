@@ -180,7 +180,7 @@
     },
     "REVOCATION_UNKNOWN": {
       "title": "Statut de révocation inconnu",
-      "shows": "Aucune CRL ni réponse OCSP couvrant %{subject} n'était disponible pour la date vérifiée (%{source}) ; son statut de révocation n'a pas pu être déterminé.",
+      "shows": "Les CRL et réponses OCSP disponibles n'ont pas permis d'établir si %{subject} était révoqué à la date vérifiée (%{source}).",
       "does_not_prove": "Que le certificat soit révoqué ni qu'il ne le soit pas ; fournissez la CRL de l'autorité ou une réponse OCSP (--crl, --ocsp) pour trancher."
     },
     "CERT_PURPOSE_MISMATCH": {
