@@ -38,7 +38,7 @@
 //! or anyExtendedKeyUsage, and key usage absent or with digitalSignature / nonRepudiation), Rakvor internal
 //! certificates (the bundled Rakvor root or the Rakvor policy OID arc) and trust-list membership.
 use super::parse::{cert_info, cert_signals};
-use super::revocation::check_detailed;
+use super::revocation::{LISTED, check_detailed};
 use super::util::*;
 use crate::model::*;
 use openssl::stack::Stack;
@@ -339,11 +339,16 @@ pub fn validate_chain(req: &ChainRequest, opts: &ValidationOptions) -> CertResul
                         .with("depth", n.depth.to_string()),
                 );
             }
-            Some(RevocationStatus::Unknown { source }) if n.depth == 0 => signals.push(
-                Signal::of(codes::REVOCATION_UNKNOWN)
-                    .with("subject", &n.cert.subject)
-                    .with("source", source),
-            ),
+            // Above the target, only when some list or answer names the certificate.
+            Some(RevocationStatus::Unknown { source })
+                if n.depth == 0 || source.contains(LISTED) =>
+            {
+                signals.push(
+                    Signal::of(codes::REVOCATION_UNKNOWN)
+                        .with("subject", &n.cert.subject)
+                        .with("source", source),
+                )
+            }
             _ => {}
         }
     }

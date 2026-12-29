@@ -393,7 +393,8 @@ blocks `good`. Failure to display an embedded certificate leaves the signed stat
 
 **Freshness and dates.** Check every matching entry at the validation instant *at*. Reject thisUpdate or
 OCSP producedAt more than five minutes ahead of the clock, nextUpdate or producedAt before thisUpdate,
-and revocation dates after thisUpdate. Without nextUpdate, thisUpdate must be at most 24 hours before *at*.
+and revocation dates after thisUpdate. Without nextUpdate, thisUpdate must be at most 24 hours before *at*;
+an older one still counts for a permanent revocation that it lists, not for `good` or for a hold.
 If thisUpdate or producedAt is after notAfter, only an authenticated permanent revocation effective by *at*
 counts. A post-expiry `certificateHold` cannot establish revocation. A hold on a list that had expired by *at*
 still counts, since nothing in it shows that the hold was lifted. `removeFromCRL` establishes neither status.

@@ -56,6 +56,17 @@ enum Outcome {
     },
 }
 
+/// Names a listing that could not settle the status. The chain signals look for it.
+pub(crate) const LISTED: &str = "lists this serial as revoked";
+
+/// Reasons that may mean that the key was compromised before the revocation date.
+fn may_be_compromise(reason: &str) -> bool {
+    matches!(
+        reason,
+        "keyCompromise" | "cACompromise" | "aACompromise" | "unspecified"
+    )
+}
+
 const DOUBT: Outcome = Outcome::Doubt {
     later_compromise: false,
 };
@@ -246,19 +257,15 @@ fn judge(
     // Kept whatever else makes the evidence unusable, so that no other file can hide it.
     let later_compromise = invalid.is_none()
         && revoked_e.is_some_and(|r| r > at_e)
-        && revoked.as_ref().is_some_and(|(reason, _)| {
-            matches!(
-                reason.as_str(),
-                "keyCompromise" | "cACompromise" | "aACompromise" | "unspecified"
-            )
-        });
-    // A permanent listing survives expiry and partial scope. Neither can prove Good.
+        && revoked
+            .as_ref()
+            .is_some_and(|(reason, _)| may_be_compromise(reason));
+    // A permanent listing survives age, expiry and partial scope. None of them can prove Good.
     if invalid.is_none()
-        && !stale
         && listed
         && revoked_e.is_some_and(|r| r <= at_e)
         && let Some((reason, revoked_at)) = revoked.as_ref()
-        && (!expired || reason != "certificateHold")
+        && (!(expired || stale) || reason != "certificateHold")
     {
         return Ok(Some(Outcome::Revoked {
             reason: reason.clone(),
@@ -281,9 +288,9 @@ fn judge(
     };
     if let Some(why) = unusable {
         reasons.push(format!("{what} {} {why}", source.origin));
-        if listed {
+        if let Some((reason, date)) = revoked.as_ref().filter(|_| listed) {
             reasons.push(format!(
-                "{what} {} lists this serial as revoked",
+                "{what} {} {LISTED} on {date} ({reason})",
                 source.origin
             ));
         }
@@ -401,9 +408,18 @@ pub(crate) fn check_detailed(
             Ok(restriction) => restriction,
             Err(why) => {
                 reasons.push(format!("CRL {}: {why}", l.origin));
-                if entries.any(|r| r.reason != "removeFromCRL") {
-                    reasons.push(format!("CRL {} lists this serial as revoked", l.origin));
-                    outcomes.push(DOUBT);
+                // An unusable list from the issuer itself can still tell of a later compromise.
+                let genuine = crl.verify(&issuer_key).unwrap_or(false);
+                for r in entries.filter(|r| r.reason != "removeFromCRL") {
+                    reasons.push(format!(
+                        "CRL {} {LISTED} on {} ({})",
+                        l.origin, r.revoked_at, r.reason
+                    ));
+                    outcomes.push(Outcome::Doubt {
+                        later_compromise: genuine
+                            && may_be_compromise(&r.reason)
+                            && rfc3339_to_epoch(&r.revoked_at)? > at_e,
+                    });
                 }
                 continue;
             }
@@ -523,7 +539,9 @@ pub(crate) fn check_detailed(
             )
         }
     } else {
-        reasons.join("; ")
+        // A later revocation must not vanish behind the evidence that caused the doubt.
+        notes.extend(reasons);
+        notes.join("; ")
     };
     Ok(RevResult {
         status: RevocationStatus::Unknown { source },
@@ -626,12 +644,16 @@ fn ocsp_one(
     if let Some(why) = unusable {
         reasons.push(format!("OCSP {}: {why}", l.origin));
         if listed {
-            reasons.push(format!("OCSP {} lists this serial as revoked", l.origin));
+            reasons.push(format!("OCSP {} {LISTED}", l.origin));
             answers.push(DOUBT);
         }
         return Ok(answers);
     }
-    if listed && info.responses.iter().any(|r| r.status != "revoked") {
+    if info
+        .responses
+        .iter()
+        .any(|r| r.status != info.responses[0].status)
+    {
         reasons.push(format!("OCSP {}: contradictory answers", l.origin));
         answers.push(DOUBT);
     }
@@ -861,8 +883,36 @@ mod tests {
             UtcTime::now().plus_days(1),
         ] {
             assert!(matches!(check(&[list(date, &[], &[])]), Unknown { .. }));
-            doubtful(list(date, &[seq(&[int(3), time(at.plus_days(-2))])], &[]));
         }
+        let old = UtcTime::from_unix(at.unix() - 86_401).unwrap();
+        let early = |date: UtcTime, code| {
+            let reason = extension("2.5.29.21", false, &enumerated(code));
+            list(
+                date,
+                &[seq(&[int(3), time(at.plus_days(-2)), seq(&[reason])])],
+                &[],
+            )
+        };
+        confirmed(early(old, 1));
+        doubtful(early(old, 6));
+        doubtful(early(UtcTime::now().plus_days(1), 1));
+        // Not one of these lists can show that the certificate is good.
+        let reason = extension("2.5.29.21", false, &enumerated(7));
+        let twice = idp(point(b"http://example.test/a"));
+        for bad in [
+            list(at, from_ref(&remove), &[]),
+            list(at, &[seq(&[int(4), time(at), seq(&[reason])])], &[]),
+            list(at, &[], &[idp(implicit_prim(1, &[255])), delta.clone()]),
+            list(at, &[], &[idp(implicit_prim(5, &[255]))]),
+            list(at, &[], &[twice.clone(), twice]),
+        ] {
+            assert!(matches!(check(&[bad]), Unknown { .. }));
+        }
+        let backwards = build::crl(&name, &[1; 20], at, at.plus_days(-1), 1, &[], ALG, &key);
+        let backwards = LabeledDer::new("crl", backwards.unwrap());
+        assert!(
+            matches!(check(&[backwards]), Unknown { source } if source.contains("before thisUpdate"))
+        );
         for days in [4, 5, 6] {
             let date = at.plus_days(days);
             assert_eq!(
@@ -884,6 +934,106 @@ mod tests {
                 Revoked { .. }
             ));
         }
+    }
+
+    #[test]
+    fn a_list_must_fit_the_certificate_and_its_issuer() {
+        let (key, name, ca, at) = issuer();
+        let build = |serial: &[u8], signer: &Signer, extensions: Vec<Vec<u8>>| {
+            build::certificate(
+                &build::CertTemplate {
+                    serial: serial.to_vec(),
+                    issuer: name.clone(),
+                    subject: name.clone(),
+                    not_before: at.plus_days(-5),
+                    not_after: at.plus_days(5),
+                    spki: signer.spki().unwrap(),
+                    extensions,
+                },
+                ALG,
+                signer,
+            )
+            .unwrap()
+        };
+        let check = |cert: &[u8], issuer: &[u8], list: LabeledDer| {
+            check_revocation(cert, issuer, &[list], &[], AT).unwrap()
+        };
+        let clean = |signer: &Signer, ext: &[Vec<u8>]| crl(signer, &name, at, &[], ext);
+        let leaf = build(&[3], &key, vec![build::ext_basic_constraints(false, None)]);
+        assert!(matches!(check(&leaf, &ca, clean(&key, &[])), Good { .. }));
+        // Same names, another key: the supplied issuer did not issue the certificate.
+        let other = Signer::Soft(PKey::generate_ed25519().unwrap());
+        let impostor = build(&[1], &other, vec![build::ext_basic_constraints(true, None)]);
+        assert!(matches!(
+            check(&leaf, &impostor, clean(&other, &[])),
+            Unknown { .. }
+        ));
+        // The issuer may sign certificates but not lists.
+        let no_lists = vec![
+            build::ext_basic_constraints(true, None),
+            build::ext_key_usage(&[5]),
+        ];
+        let no_lists = build(&[1], &key, no_lists);
+        assert!(matches!(
+            check(&leaf, &no_lists, clean(&key, &[])),
+            Unknown { .. }
+        ));
+        // A partition says nothing about a certificate that names no distribution point.
+        let a = point(b"http://example.test/a");
+        assert!(matches!(
+            check(&leaf, &ca, clean(&key, &[idp(a)])),
+            Unknown { .. }
+        ));
+        // Lists limited to users or to CAs, and distribution points that are directory names.
+        let users = || clean(&key, &[idp(implicit_prim(1, &[255]))]);
+        let cas = || clean(&key, &[idp(implicit_prim(2, &[255]))]);
+        assert!(matches!(check(&leaf, &ca, users()), Good { .. }));
+        assert!(matches!(check(&leaf, &ca, cas()), Unknown { .. }));
+        assert!(matches!(check(&ca, &ca, users()), Unknown { .. }));
+        assert!(matches!(check(&ca, &ca, cas()), Good { .. }));
+        let directory = |cn: &str| {
+            let n = super::tests::name(&[("CN".into(), cn.into())]).unwrap();
+            explicit(0, &implicit_cons(0, &explicit(4, &n)))
+        };
+        let points = seq(&[seq(&[directory("A")])]);
+        let named = build(&[3], &key, vec![extension("2.5.29.31", false, &points)]);
+        for (cn, good) in [("A", true), ("B", false)] {
+            let status = check(&named, &ca, clean(&key, &[idp(directory(cn))]));
+            assert_eq!(matches!(status, Good { .. }), good, "{cn}");
+        }
+    }
+
+    #[test]
+    fn only_a_genuine_consistent_answer_is_good() {
+        let (key, name, cert, at) = issuer();
+        let entry = |tag| {
+            seq(&[
+                cert_id(&key, &name, 3),
+                implicit_prim(tag, &[]),
+                gentime(at),
+            ])
+        };
+        let check = |signer: &Signer, entries: &[Vec<u8>]| {
+            let answer = response(signer, &name, at, entries, &[]);
+            check_revocation(&cert, &cert, &[], &[answer], AT).unwrap()
+        };
+        let stranger = Signer::Soft(PKey::generate_ed25519().unwrap());
+        assert!(matches!(check(&key, &[entry(0)]), Good { .. }));
+        assert!(matches!(check(&stranger, &[entry(0)]), Unknown { .. }));
+        assert!(matches!(check(&key, &[entry(2)]), Unknown { .. }));
+        for entries in [[entry(0), entry(2)], [entry(2), entry(0)]] {
+            assert!(matches!(check(&key, &entries), Unknown { .. }));
+        }
+        // Without nextUpdate, an old answer still proves a permanent revocation.
+        let old = at.plus_days(-2);
+        let revoked = seq(&[
+            cert_id(&key, &name, 3),
+            implicit_cons(1, &gentime(old)),
+            gentime(old),
+        ]);
+        let answer = response(&key, &name, old, &[revoked], &[]);
+        let status = check_revocation(&cert, &cert, &[], &[answer], AT).unwrap();
+        assert!(matches!(status, Revoked { .. }), "{status:?}");
     }
 
     #[test]
@@ -1019,12 +1169,25 @@ mod tests {
             for ocsp in [&[][..], &forged] {
                 let r = check_detailed(&cert, &cert, &crls, ocsp, AT).unwrap();
                 assert_eq!(r.later_compromise, expected, "{from} {reason}");
+                if let Unknown { source } = &r.status {
+                    assert!(source.contains(reason), "{source}");
+                }
                 assert_eq!(
                     matches!(r.status, Good { .. }),
                     from == 3 && ocsp.is_empty(),
                     "{from} {reason}"
                 );
             }
+        }
+        // The issuer's own list counts here even when another rule makes it unusable.
+        let reason = extension("2.5.29.21", false, &enumerated(1));
+        let entries = [seq(&[int(3), time(at.plus_days(2)), seq(&[reason])])];
+        let opaque = [extension("1.2.3.4", true, &null())];
+        for (signer, expected) in [(&key, true), (&stranger, false)] {
+            let unusable = crl(signer, &name, at.plus_days(3), &entries, &opaque);
+            let r = check_detailed(&cert, &cert, &[unusable], &[], AT).unwrap();
+            assert!(matches!(r.status, Unknown { .. }));
+            assert_eq!(r.later_compromise, expected);
         }
         // Nothing here shows that a hold was lifted, so an expired list with one still counts.
         let check = |lists: &[LabeledDer]| check_revocation(&cert, &cert, lists, &[], AT).unwrap();

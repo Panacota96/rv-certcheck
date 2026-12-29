@@ -452,17 +452,7 @@ pub fn verify_timestamp_token_checked(
                 ));
             }
             // RFC 3161 section 4: a compromised key can sign any genTime, so its tokens prove nothing.
-            for n in chain.nodes.iter().filter(|n| n.later_compromise) {
-                problems.push(format!(
-                    "{} was revoked after genTime for a reason that may mean its key was compromised: {}",
-                    n.cert.subject,
-                    match (&n.revocation_note, &n.revocation) {
-                        (Some(note), _) => note,
-                        (None, Some(RevocationStatus::Unknown { source })) => source,
-                        _ => "see the revocation evidence",
-                    }
-                ));
-            }
+            problems.extend(compromised(&chain));
             // 6. genTime inside the TSA certificate's validity.
             let g = rfc3339_to_epoch(&info.gen_time)?;
             if g < rfc3339_to_epoch(&c.not_before)? || g > rfc3339_to_epoch(&c.not_after)? {
@@ -517,6 +507,21 @@ pub fn verify_timestamp_token_checked(
         }
     }
     Ok(v)
+}
+
+/// Every certificate of the TSA chain that may have been compromised, the CAs included.
+fn compromised(chain: &ChainVerdict) -> impl Iterator<Item = String> {
+    chain.nodes.iter().filter(|n| n.later_compromise).map(|n| {
+        let evidence = match (&n.revocation_note, &n.revocation) {
+            (Some(note), _) => note.as_str(),
+            (None, Some(RevocationStatus::Unknown { source })) => source.as_str(),
+            _ => "see the revocation evidence",
+        };
+        format!(
+            "{} was revoked after genTime for a reason that may mean its key was compromised: {evidence}",
+            n.cert.subject
+        )
+    })
 }
 
 #[cfg(test)]
@@ -722,6 +727,12 @@ mod tests {
                     assert_eq!(v.signals[0].code, expected, "{reason:?} {:?}", v.signals);
                 }
             }
+            let v = verify(&token(ski_sid, None, true, &signer), &[]);
+            let mut chain = v.signer_chain.unwrap();
+            assert_eq!(compromised(&chain).count(), 0);
+            chain.nodes.last_mut().unwrap().later_compromise = true;
+            assert_eq!(chain.nodes.len(), 2);
+            assert_eq!(compromised(&chain).count(), 1);
             let missing = verify(&token(ski_sid, None, false, &signer), &[]);
             assert!(!missing.signature_valid);
             let wrong = Signer::Soft(PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap());
