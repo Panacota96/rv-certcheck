@@ -468,6 +468,12 @@ pub struct RevokedEntry {
     pub revoked_at: String,
     /// RFC 5280 reason name (`keyCompromise`, `cessationOfOperation`, ...) or `unspecified` when absent.
     pub reason: String,
+    /// An explicit zero and an absent reason have the same name.
+    #[serde(skip)]
+    pub reason_stated: bool,
+    /// The current certificateIssuer names a different issuer from the CRL's.
+    #[serde(skip)]
+    pub foreign_issuer: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -493,6 +499,8 @@ pub struct OcspSingle {
     pub status: String,
     pub revoked_at: Option<String>,
     pub reason: Option<String>,
+    #[serde(skip)]
+    pub reason_stated: bool,
     pub this_update: String,
     pub next_update: Option<String>,
 }
@@ -938,8 +946,7 @@ pub struct ChainNode {
     /// 2026-07-01, after the date checked" or "CRL issued after the date checked".
     #[serde(default)]
     pub revocation_note: Option<String>,
-    /// The issuer lists it for a reason that may mean compromise, although `revocation` is not `Revoked`. Not
-    /// serialized: the note or the source says it. A timestamp cannot be relied on when its TSA has this.
+    /// The issuer lists it for a reason that rules out earlier timestamps (RFC 3161 §4).
     #[serde(skip)]
     pub compromise: bool,
     /// Some evidence names it as revoked, although `revocation` is not `Revoked`. Not serialized.
