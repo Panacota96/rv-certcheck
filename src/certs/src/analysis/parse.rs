@@ -613,6 +613,29 @@ pub(crate) fn reason_name(code: u8) -> String {
     .into()
 }
 
+fn names_another_issuer(value: &[u8], issuer: &openssl::x509::X509NameRef) -> bool {
+    use der::{Decode, Encode};
+    use x509_cert::ext::pkix::name::GeneralName;
+
+    let Ok(names) = Vec::<GeneralName>::from_der(value) else {
+        return false;
+    };
+    let mut found = false;
+    for name in names {
+        if let GeneralName::DirectoryName(dn) = name {
+            let Ok(der) = dn.to_der() else {
+                return false;
+            };
+            let cmp = openssl::x509::X509Name::from_der(&der).and_then(|n| n.try_cmp(issuer));
+            if !cmp.is_ok_and(|order| order.is_ne()) {
+                return false;
+            }
+            found = true;
+        }
+    }
+    found
+}
+
 pub fn crl_info(der: &[u8]) -> CertResult<CrlInfo> {
     let crl = X509Crl::from_der(der).map_err(|e| parse_err("CRL", e))?;
     let der = crl.to_der().map_err(|e| parse_err("CRL", e))?;
@@ -635,20 +658,21 @@ pub fn crl_info(der: &[u8]) -> CertResult<CrlInfo> {
             info.aki_hex = a.key_identifier.as_ref().map(|k| hex(k.0));
         }
     }
-    // certificateIssuer also applies to following entries (RFC 5280 5.3.3).
-    let mut certificate_issuer_seen = false;
+    // Each certificateIssuer applies until the next one (RFC 5280 5.3.3).
+    let mut foreign_issuer = false;
     for r in xp.iter_revoked_certificates() {
-        certificate_issuer_seen |= r
-            .extensions()
-            .iter()
-            .any(|e| e.oid.to_id_string() == "2.5.29.29");
+        for ext in r.extensions() {
+            if ext.oid.to_id_string() == "2.5.29.29" {
+                foreign_issuer = names_another_issuer(ext.value, crl.issuer_name());
+            }
+        }
         let reason = r.reason_code().map(|(_, c)| c.0);
         info.revoked.push(RevokedEntry {
             serial_hex: int_hex(r.raw_serial()),
             revoked_at: epoch_to_rfc3339(r.revocation_date.timestamp()),
             reason: reason_name(reason.unwrap_or(0)),
             reason_stated: matches!(reason, Some(0..=6 | 8..=10)),
-            certificate_issuer_seen,
+            foreign_issuer,
         });
     }
     info.der = der;

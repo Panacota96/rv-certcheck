@@ -448,9 +448,14 @@ strict decoders reject them). Verification, each step reported separately (`veri
    names the selected signer even when its certificate came from the run's pool.
 3. The ESS signingCertificate (SHA-1 certHash) or signingCertificateV2 (default SHA-256, or the algorithm given)
    names the signer certificate when its hash over the certificate's DER equals certHash.
-4. No certificate of the TSA chain was revoked after genTime for possible key compromise or with an absent
-   or unreadable reason (RFC 3161 §4). An explicit `unspecified` (0) leaves earlier tokens valid.
-   Even an unusable list signed by the issuer counts at any date for entries before the first `certificateIssuer`.
+4. If a certificate in the TSA chain was revoked after genTime, only an explicit `unspecified` (0),
+   `affiliationChanged` (3), `superseded` (4) or `cessationOfOperation` (5) leaves the token valid
+   (RFC 3161 §4). Any other, missing or unreadable reason invalidates it.
+   Even an unusable list signed by the issuer can rule out a token at any date for its own entries.
+   Entries start with the list issuer. Each `certificateIssuer` applies from its entry until the next
+   `certificateIssuer` (RFC 5280 §5.3.3). The checker counts entries as another issuer's only if the
+   extension is readable and has directory names, none matching the list issuer by X.509 comparison.
+   Otherwise it returns to the list issuer.
    The chain is valid **at genTime** for purpose `timestamping` (OpenSSL's
    `X509_PURPOSE_TIMESTAMP_SIGN`), through the same `validate_chain()` with the run's anchors, CRLs and OCSP.
 5. genTime is inside the TSA certificate's validity period.

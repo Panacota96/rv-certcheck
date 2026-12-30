@@ -451,7 +451,7 @@ pub fn verify_timestamp_token_checked(
                     chain.openssl_code
                 ));
             }
-            // RFC 3161 section 4: a compromised key can sign any genTime, so its tokens prove nothing.
+            // RFC 3161 section 4 also limits which later revocations leave a token valid.
             problems.extend(compromised(&chain));
             // 6. genTime inside the TSA certificate's validity.
             let g = rfc3339_to_epoch(&info.gen_time)?;
@@ -509,7 +509,7 @@ pub fn verify_timestamp_token_checked(
     Ok(v)
 }
 
-/// Every certificate of the TSA chain that may have been compromised, the CAs included.
+/// Listings that rule out the token, including those for CAs in the TSA chain.
 fn compromised(chain: &ChainVerdict) -> impl Iterator<Item = String> {
     chain.nodes.iter().filter(|n| n.compromise).map(|n| {
         let evidence = match (&n.revocation_note, &n.revocation) {
@@ -518,7 +518,7 @@ fn compromised(chain: &ChainVerdict) -> impl Iterator<Item = String> {
             _ => "see the revocation evidence",
         };
         format!(
-            "{} is listed as revoked for a reason that may mean its key was compromised: {evidence}",
+            "{} is listed as revoked for a reason that rules out earlier tokens: {evidence}",
             n.cert.subject
         )
     })
@@ -679,12 +679,16 @@ mod tests {
                 assert_eq!(v.signals[0].code, codes::TIMESTAMP_TOKEN_INVALID);
                 assert!(v.signals[0].params["reason"].contains("TSTInfo.tsa"));
             }
-            // A later revocation of the TSA counts only when it may mean compromise.
+            // Only four stated reasons leave earlier tokens valid.
             for (reason, valid) in [
                 (None, false),
                 (Some(0), true),
                 (Some(1), false),
+                (Some(3), true),
                 (Some(4), true),
+                (Some(5), true),
+                (Some(6), false),
+                (Some(9), false),
                 (Some(11), false),
             ] {
                 let later = UtcTime::parse_rfc3339("2024-01-02T06:00:00Z").unwrap();
