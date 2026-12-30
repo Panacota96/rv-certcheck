@@ -1,5 +1,7 @@
 # Development, CI/CD and releases
 
+[Trace one result from theory to a core test](architecture.md#developer-walkthrough) · [Theory of operation](theory.md) · [Contributing](../CONTRIBUTING.md)
+
 ## Build and test locally
 
 ```bash
@@ -7,9 +9,11 @@ cargo build --workspace                 # debug build of core, CLI and GUI
 cargo test  --workspace                 # unit + integration tests (GUI tests are headless)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo run -p rv-certcheck-cli -- analyze -i examples/sample/evidence --lang all
+cargo run --locked -p rv-certcheck-cli -- analyze -i examples/sample/evidence --anchor examples/sample/anchors/rakvor-lab-root.crt --at 2026-06-01T00:00:00Z --lang all --no-timestamp
 cargo run -p rv-certcheck-gui
 ```
+
+The lab root and fixed date reproduce the sample trust decision. The sample intentionally includes revoked and expired certificates. Expect exit code 3 for high-severity findings. Check the report before treating that exit as a build failure.
 
 Linux needs no system packages to build. On Windows use the MSVC toolchain (`rustup default stable-msvc`);
 binaries are linked with the static C runtime (`.cargo/config.toml`), so they run on a clean Windows 10/11.
