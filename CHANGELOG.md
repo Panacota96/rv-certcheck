@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries are generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by release-please and reviewed by a human.
 
+## [0.5.1](https://github.com/Panacota96/rv-certcheck/compare/v0.5.0...v0.5.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **certs:** follow RFC 3161 and RFC 5280 for revocation reasons ([#61](https://github.com/Panacota96/rv-certcheck/issues/61)) ([c8ca80e](https://github.com/Panacota96/rv-certcheck/commit/c8ca80e994bba0cd052ff851fead3bca3bcd7f49))
+
 ## [0.5.0](https://github.com/Panacota96/rv-certcheck/compare/v0.4.0...v0.5.0) (2026-12-29)
 
 
